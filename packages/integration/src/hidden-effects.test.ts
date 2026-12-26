@@ -231,13 +231,9 @@ describe('signing', () => {
   it('sends several transactions from one wallet without using a nonce twice', async () => {
     const agent = testAgent(chain, { limits: { ETH: '1' }, recipients: [FRIEND] })
     const results = await Promise.all([1, 2, 3].map(() => agent.submit(transferEth('0.01', FRIEND))))
-    const hashes = results.flatMap(r => r.status === 'success' ? [r.receipt.txHash] : [])
-    expect(new Set(hashes).size).toBe(hashes.length)
-    expect(hashes.length).toBeGreaterThan(0)
-    for (const r of results.filter(r => r.status !== 'success')) {
-      expect(expectStatus(r, 'execution_failed').reason.code).toBe('nonce_changed')
-    }
-    expect(await chain.sentCount(AGENT)).toBe(sent + hashes.length)
+    const hashes = results.map(r => expectStatus(r, 'success').receipt.txHash)
+    expect(new Set(hashes).size).toBe(3)
+    expect(await chain.sentCount(AGENT)).toBe(sent + 3)
   })
 
   it('never shows a private key that is not valid', () => {

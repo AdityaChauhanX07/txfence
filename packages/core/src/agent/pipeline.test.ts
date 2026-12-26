@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   failedSimulation, FRIEND, HASH, makeAdapter, makeCall, makeEffects, makeOptions, makePolicy, makeSimulation, makeSwap,
-  makeTransaction, makeTransfer, OWNER, STRANGER, USDC, usdc,
+  makeTransaction, makeTransfer, OWNER, ROUTER, STRANGER, USDC, usdc,
 } from '../testing/fixtures.js'
+import type { Policy } from '../types/policy.js'
 import type { ExecutionResult } from '../types/receipt.js'
+import type { MeasuredEffects } from '../types/simulation.js'
 import { createMemoryCapLockProvider } from '../caps/memory.js'
 import { createMemoryReceiptStore } from '../storage/memory.js'
 import { createMemoryApprovalProvider } from '../approval/memory.js'
@@ -198,35 +200,95 @@ describe('runPipeline: nothing is reported as failed after it was sent', () => {
   })
 })
 
-// ── simulation staleness ──────────────────────────────────────────────────────
+// ── checking again before signing ─────────────────────────────────────────────
 
-describe('runPipeline: simulation staleness', () => {
-  const approveAfter = async (ms: number, simulationStalenessMs: number | undefined) => {
-    const approvalProvider = createMemoryApprovalProvider()
-    const pending = submit(makeSwap(), {
-      approvalProvider,
-      policy: makePolicy({
-        humanApprovalThreshold: [usdc(1n)],
-        ...(simulationStalenessMs !== undefined ? { simulationStalenessMs } : {}),
+describe('runPipeline: a check that is no longer fresh', () => {
+  // `later` is what every check after the first one measures.
+  const setup = (later: Partial<MeasuredEffects> = {}, overrides: Partial<ChainAdapter> = {}) => {
+    let checks = 0
+    const action = makeCall({ spend: [usdc(300n)] })
+    const back = { token: 'native', change: 1n, reported: 1n }
+    const take = (amount: bigint) => ({ token: USDC, change: -amount, reported: -amount })
+    const adapter = makeAdapter({
+      simulate: async transaction => makeSimulation(action, {
+        transaction,
+        effects: { ...makeEffects(action), balanceChanges: [take(100n), back], ...(checks++ > 0 ? later : {}) },
       }),
+      ...overrides,
     })
-    await vi.waitFor(() => expect(approvalProvider.pending()).toHaveLength(1))
-    await new Promise(resolve => setTimeout(resolve, ms))
-    approvalProvider.decide(approvalProvider.pending()[0]!.token, 'approved')
-    return pending
+    const approvalProvider = createMemoryApprovalProvider()
+    const submitWith = (policy: Partial<Policy> = {}) => runPipeline(action, makeOptions({
+      adapters: { ethereum: adapter }, approvalProvider,
+      policy: makePolicy({ humanApprovalThreshold: [usdc(50n)], ...policy }),
+    }))
+    const agree = async () => {
+      await vi.waitFor(() => expect(approvalProvider.pending()).toHaveLength(1))
+      approvalProvider.decide(approvalProvider.pending()[0]!.token, 'approved')
+    }
+    return { adapter, approvalProvider, submitWith, agree, back, take }
   }
 
-  it('returns simulation_stale when staleness exceeds threshold', async () => {
-    const result = await approveAfter(30, 20)
+  it('measures again after an approval, and signs that transaction', async () => {
+    const { adapter, submitWith, agree } = setup()
+    const running = submitWith()
+    await agree()
+    expect((await running).status).toBe('success')
+    expect(adapter.simulate).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['takes more', (s: ReturnType<typeof setup>) => ({ balanceChanges: [s.take(101n), s.back] })],
+    ['takes another token', (s: ReturnType<typeof setup>) => ({ balanceChanges: [s.take(100n), { token: 'native', change: -1n, reported: -1n }] })],
+    ['brings nothing back', (s: ReturnType<typeof setup>) => ({ balanceChanges: [s.take(100n)] })],
+  ])('refuses when it now %s than was approved', async (_, change) => {
+    const { adapter, submitWith, agree } = setup(change(setup()))
+    const running = submitWith()
+    await agree()
+    const result = await running
+    expect(result.status).toBe('policy_rejected')
+    expect(adapter.sign).not.toHaveBeenCalled()
+  })
+
+  it('prepares the transaction again when the nonce has changed', async () => {
+    let signatures = 0
+    const { adapter, submitWith } = setup({}, {
+      sign: async () => {
+        if (signatures++ === 0) throw new NonceChangedError()
+        return { raw: '0x02', hash: HASH }
+      },
+    })
+    expect((await submitWith({ humanApprovalThreshold: [usdc(1000n)] })).status).toBe('success')
+    expect(adapter.prepare).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks a person when only the second check gives a reason to', async () => {
+    let signatures = 0
+    const { back: _, take } = setup()
+    const { submitWith, agree, approvalProvider } = setup({ balanceChanges: [take(100n)] }, {
+      sign: async () => {
+        if (signatures++ === 0) throw new NonceChangedError()
+        return { raw: '0x02', hash: HASH }
+      },
+    })
+    const running = submitWith({ humanApprovalThreshold: [usdc(1000n)] })
+    await vi.waitFor(() => expect(approvalProvider.pending()).toHaveLength(1))
+    expect(approvalProvider.pending()[0]!.reasons.join()).toContain('brings nothing back')
+    await agree()
+    expect((await running).status).toBe('success')
+  })
+
+  it('returns simulation_stale when even a new check is too old', async () => {
+    const { submitWith } = setup({}, {
+      simulate: async transaction => {
+        await new Promise(resolve => setTimeout(resolve, 30))
+        return makeSimulation(makeCall({ spend: [usdc(100n)] }), { transaction })
+      },
+    })
+    const result = await submitWith({
+      humanApprovalThreshold: [usdc(1000n)], simulationStalenessMs: 20,
+      allowedContracts: [{ address: ROUTER, chain: 'ethereum', allowPaymentsWithoutReturn: true }],
+    })
     expect(result.status).toBe('simulation_stale')
     if (result.status === 'simulation_stale') expect(result.stalenessMs).toBeGreaterThanOrEqual(20)
-  })
-
-  it('does not return simulation_stale when within threshold', async () => {
-    expect((await approveAfter(0, 60_000)).status).toBe('success')
-  })
-
-  it('does not check staleness when simulationStalenessMs is not set', async () => {
-    expect((await approveAfter(30, undefined)).status).toBe('success')
   })
 })

@@ -146,12 +146,34 @@ describe('createMemoryEventStore — prune', () => {
 
   it('auto-prunes when maxEvents exceeded', () => {
     const store = createMemoryEventStore({ maxEvents: 3 })
-    store.record(makeEvent({ id: 'e1' }))
-    store.record(makeEvent({ id: 'e2' }))
-    store.record(makeEvent({ id: 'e3' }))
-    store.record(makeEvent({ id: 'e4' }))
-    const results = store.query()
-    expect(results.length).toBeLessThanOrEqual(3)
-    expect(results.some(e => e.id === 'e4')).toBe(true)
+    const refused = (id: string) => {
+      const { spends: _, ...event } = makeEvent({ id, outcome: { status: 'policy_rejected' } })
+      return event
+    }
+    for (const id of ['e1', 'e2', 'e3', 'e4']) store.record(refused(id))
+    expect(store.query().map(e => e.id)).toEqual(['e2', 'e3', 'e4'])
+  })
+
+  it('keeps payments when many refused attempts follow', () => {
+    const store = createMemoryEventStore({ maxEvents: 3 })
+    store.record(makeEvent({ id: 'payment' }))
+    for (let i = 0; i < 10; i++) {
+      const { spends: _, ...refused } = makeEvent({ id: `refused-${i}`, outcome: { status: 'policy_rejected' } })
+      store.record(refused)
+    }
+    expect(store.query().map(e => e.id)).toEqual(['payment', 'refused-8', 'refused-9'])
+  })
+})
+
+describe('createMemoryEventStore: pending events', () => {
+  it('keeps them until they are removed, however old they are', () => {
+    const store = createMemoryEventStore({ maxWindowMs: 1000, maxEvents: 1 })
+    store.record(makeEvent({ id: 'old', timestamp: Date.now() - 60_000, outcome: { status: 'pending' } }))
+    store.record(makeEvent({ id: 'new' }))
+    store.prune(Date.now() + 1000)
+    expect(store.query({ status: 'pending' }).map(e => e.id)).toEqual(['old'])
+    expect(store.recent(5)).toEqual([])
+    store.remove('old')
+    expect(store.query()).toEqual([])
   })
 })

@@ -3,13 +3,14 @@ import { runPipeline } from '../agent/pipeline.js'
 import { approvalProviderContract } from '../contracts/index.js'
 import { makeAdapter, makeOptions, makePolicy, makeTransaction, makeTransfer, usdc } from '../testing/fixtures.js'
 import { createMemoryApprovalProvider } from './memory.js'
+import { digestOfApproval } from './signature.js'
 import type { ApprovalProvider, ApprovalRequest } from './types.js'
 
 const makeRequest = (token: string, expiresIn = 60_000): ApprovalRequest => {
   const { from, to, digest } = makeTransaction(makeTransfer())
   return {
     token,
-    transactionDigest: digest,
+    digest,
     transaction: { chain: 'ethereum', from, to, value: '0', data: '0x' },
     spends: [], reasons: [],
     action: makeTransfer(),
@@ -93,8 +94,10 @@ describe('runPipeline with approval provider', () => {
 
   it('shows a person the exact transaction and what it spends', async () => {
     const { request } = await decide('approved')
+    const { from, to, data } = makeTransaction(makeTransfer(usdc(1000n)))
     expect(request).toMatchObject({
-      transactionDigest: makeTransaction(makeTransfer(usdc(1000n))).digest,
+      digest: digestOfApproval(request),
+      transaction: { chain: 'ethereum', from, to, value: '0', data },
       spends: [{ token: 'USDC', amount: '0.001' }],
       policyContext: { humanApprovalThreshold: [{ token: 'USDC', amount: '0.0005' }] },
     })

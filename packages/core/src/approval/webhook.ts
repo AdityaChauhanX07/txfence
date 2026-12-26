@@ -13,7 +13,7 @@ export type WebhookApprovalOptions = {
 }
 
 // Asks a separate approval server for decisions. A decision only counts when it is
-// signed with the secret, names this request and this exact transaction, has not
+// signed with the secret, names this request and exactly what it shows, has not
 // expired and was not used before.
 export function createWebhookApprovalProvider(options: WebhookApprovalOptions): ApprovalProvider {
   const secret = requireSecret(options.secret)
@@ -56,7 +56,7 @@ export function createWebhookApprovalProvider(options: WebhookApprovalOptions): 
       const valid =
         (answer.decision === 'approved' || answer.decision === 'rejected') &&
         answer.token === req.token &&
-        answer.transactionDigest === req.transactionDigest &&
+        answer.digest === req.digest &&
         answer.expiresAt === req.expiresAt &&
         isSignedDecision(secret, answer)
       if (!valid) throw new Error('the approval server returned a decision that is not validly signed for this transaction')

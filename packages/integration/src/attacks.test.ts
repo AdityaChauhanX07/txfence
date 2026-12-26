@@ -13,7 +13,7 @@ import {
 import type { Action, Agent, ApprovalRequest, CapConfig } from '@txfence/core'
 import { AGENT, ATTACKER, FRIEND, KEYS, eth, startTestChain, usdc, wbtc } from './support/chain.js'
 import type { TestChain } from './support/chain.js'
-import { expectRejected, expectStatus, testAgent } from './support/agent.js'
+import { adapterWithSurprise, expectRejected, expectStatus, testAgent } from './support/agent.js'
 import type { Setup } from './support/agent.js'
 import { call, encode, swap, transferEth, transferUsdc } from './support/actions.js'
 import { close, listen, withRpcProxy } from './support/proxy.js'
@@ -161,9 +161,9 @@ describe('attacks', () => {
   it('6: a transaction that reverts on chain after passing the check is "reverted", with its hash', async () => {
     await chain.approveAsAgent(chain.USDC, chain.gate, usdc('500'))
     const before = await holdings(FRIEND)
-    // Somebody changes the contract between the check and the approval.
-    onRequest = reviewUrl => void chain.write('TestGate', chain.gate, 'setClosed', [true]).then(() => press(reviewUrl, 'approved'))
-    const result = await agentWith().submit(call(chain.gate, 'pay(address,address,uint256)', [chain.USDC, FRIEND, usdc('500')], {
+    // Somebody changes the contract in the last moment, after the last check.
+    const adapter = adapterWithSurprise(() => chain.write('TestGate', chain.gate, 'setClosed', [true]))
+    const result = await agentWith({ adapter }).submit(call(chain.gate, 'pay(address,address,uint256)', [chain.USDC, FRIEND, usdc('500')], {
       spend: [{ token: 'USDC', amount: usdc('500'), decimals: 6 }],
     }))
     await chain.write('TestGate', chain.gate, 'setClosed', [false])
@@ -260,9 +260,9 @@ describe('attacks', () => {
         pressed.push(await press(reviewUrl, 'approved', '0'.repeat(64)))
       }
       const forged = () => {
-        const { token, transactionDigest, expiresAt } = request!
-        const signature = createHmac('sha256', 'a secret the attacker made up himself').update(JSON.stringify([token, transactionDigest, 'approved', expiresAt])).digest('hex')
-        return JSON.stringify({ token, transactionDigest, decision: 'approved', expiresAt, signature })
+        const { token, digest, expiresAt } = request!
+        const signature = createHmac('sha256', 'a secret the attacker made up himself').update(JSON.stringify([token, digest, 'approved', expiresAt])).digest('hex')
+        return JSON.stringify({ token, digest, decision: 'approved', expiresAt, signature })
       }
       await changesNothing(async () => {
         await withDishonestServer(() => forged(), async url => {

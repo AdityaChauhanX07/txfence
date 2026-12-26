@@ -70,7 +70,11 @@ export function findProblems(options: AgentOptions): string[] {
   if (rules.length > 0 && options.eventStore === undefined) {
     problems.push('policy.temporalRules is set, but no eventStore is given')
   }
-  const retentionMs = options.eventStore?.retentionMs
+  const { eventStore } = options
+  if (eventStore !== undefined && (typeof eventStore.atomically !== 'function' || typeof eventStore.remove !== 'function')) {
+    problems.push('the eventStore has no "atomically" and "remove", which are needed to count payments that are on their way')
+  }
+  const retentionMs = eventStore?.retentionMs
   for (const { predicate, consequence, label } of rules) {
     const name = `temporal rule "${label ?? predicate.kind}"`
     if (consequence.kind === 'require_approval' && options.approvalProvider === undefined) {

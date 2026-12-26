@@ -1,14 +1,21 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { ApprovalDecision } from './types.js'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import type { ApprovalDecision, ApprovalRequest } from './types.js'
 
 export const SIGNATURE_HEADER = 'x-txfence-signature'
 
 export type SignedDecision = {
   token: string
-  transactionDigest: string
+  digest: string
   decision: ApprovalDecision
   expiresAt: string
   signature: string
+}
+
+// What a person agrees to: chain, sender, receiver, value, data and the measured amounts.
+export function digestOfApproval({ transaction, spends }: Pick<ApprovalRequest, 'transaction' | 'spends'>): string {
+  const { chain, from, to, value, data } = transaction
+  const parts = [chain, from.toLowerCase(), to.toLowerCase(), value, data.toLowerCase(), spends.map(s => [s.token, s.amount])]
+  return `0x${createHash('sha256').update(JSON.stringify(['txfence:approval:v1', ...parts])).digest('hex')}`
 }
 
 const MIN_SECRET_LENGTH = 32
@@ -37,8 +44,8 @@ export const isRequestSignature = (secret: string, body: string, signature: unkn
   matches(signRequest(secret, body), signature)
 
 export function signDecision(secret: string, decision: Omit<SignedDecision, 'signature'>): SignedDecision {
-  const { token, transactionDigest, decision: verdict, expiresAt } = decision
-  return { ...decision, signature: sign(secret, 'approval-decision', [token, transactionDigest, verdict, expiresAt]) }
+  const { token, digest, decision: verdict, expiresAt } = decision
+  return { ...decision, signature: sign(secret, 'approval-decision', [token, digest, verdict, expiresAt]) }
 }
 
 export const isSignedDecision = (secret: string, decision: SignedDecision): boolean =>

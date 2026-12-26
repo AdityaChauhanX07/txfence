@@ -112,6 +112,9 @@ export function getPolicyRejectionMessage(reason: PolicyRejectionReason, bound: 
 
     case 'approval_provider_missing':
       return 'this transaction needs human approval, but no approvalProvider is configured'
+
+    case 'changed_since_check':
+      return 'the transaction would now do something else than what was checked or approved before. Submit it again'
   }
 }
 

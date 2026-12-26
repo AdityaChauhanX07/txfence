@@ -13,8 +13,10 @@ export type PolicyContext = {
 export type ApprovalRequest = {
   // Names this request. Never shown to the agent.
   token: string
-  // Hash of the exact unsigned transaction. A decision is only valid for this one.
-  transactionDigest: string
+  // Hash of `transaction` and `spends`, see digestOfApproval. A decision is only valid
+  // for these. The nonce and the fees are not part of it, because they are set again
+  // when the transaction is signed.
+  digest: string
   transaction: {
     chain: ChainId
     from: string

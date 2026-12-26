@@ -3,9 +3,9 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runPipeline } from '../agent/pipeline.js'
-import { HASH, makeAdapter, makeOptions, makePolicy, makeTransfer, usdc } from '../testing/fixtures.js'
+import { makeAdapter, makeOptions, makePolicy, makeTransfer, usdc } from '../testing/fixtures.js'
 import { createApprovalServer } from './server.js'
-import { signDecision, SIGNATURE_HEADER, signRequest } from './signature.js'
+import { digestOfApproval, signDecision, SIGNATURE_HEADER, signRequest } from './signature.js'
 import type { SignedDecision } from './signature.js'
 import type { ApprovalRequest } from './types.js'
 import { createWebhookApprovalProvider } from './webhook.js'
@@ -20,11 +20,14 @@ const listen = (s: Server): Promise<string> => new Promise(resolve => {
   s.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(s.address() as AddressInfo).port}`))
 })
 
+const shown = {
+  transaction: { chain: 'ethereum' as const, from: '0x1', to: '0x2', value: '0', data: '0x' },
+  spends: [{ token: 'USDC', amount: '500' }],
+}
 const makeRequest = (overrides: Partial<ApprovalRequest> = {}): ApprovalRequest => ({
   token: 'token-1',
-  transactionDigest: HASH,
-  transaction: { chain: 'ethereum', from: '0x1', to: '0x2', value: '0', data: '0x' },
-  spends: [{ token: 'USDC', amount: '500' }],
+  digest: digestOfApproval(shown),
+  ...shown,
   reasons: ['500 USDC is above the threshold'],
   action: makeTransfer(usdc(500n), { to: '<script>alert(1)</script>' }),
   simulation: { gasEstimate: '1', coverageLevel: 'measured', caveats: [] },
@@ -101,10 +104,30 @@ describe('approval server and webhook provider', () => {
   })
 })
 
+describe('what a decision is for', () => {
+  const digest = digestOfApproval(shown)
+
+  it.each<[string, Pick<ApprovalRequest, 'transaction' | 'spends'>]>([
+    ['chain', { ...shown, transaction: { ...shown.transaction, chain: 'base' } }],
+    ['sender', { ...shown, transaction: { ...shown.transaction, from: '0x3' } }],
+    ['receiver', { ...shown, transaction: { ...shown.transaction, to: '0x3' } }],
+    ['value', { ...shown, transaction: { ...shown.transaction, value: '1' } }],
+    ['data', { ...shown, transaction: { ...shown.transaction, data: '0x01' } }],
+    ['amount', { ...shown, spends: [{ token: 'USDC', amount: '501' }] }],
+  ])('includes the %s', (_, changed) => {
+    expect(digestOfApproval(changed)).not.toBe(digest)
+  })
+
+  it('the server refuses a request whose digest is for something else', async () => {
+    await expect(provider().request(makeRequest({ spends: [{ token: 'USDC', amount: '5' }] }))).rejects.toThrow('status 400')
+    expect(reviews).toHaveLength(0)
+  })
+})
+
 describe('webhook provider with a dishonest server', () => {
   const request = makeRequest()
-  const { token, transactionDigest, expiresAt } = request
-  const valid = signDecision(SECRET, { token, transactionDigest, decision: 'approved', expiresAt })
+  const { token, digest, expiresAt } = request
+  const valid = signDecision(SECRET, { token, digest, decision: 'approved', expiresAt })
 
   const answerWith = async (decision: unknown): Promise<string | null> => {
     const fake = createServer((req, res) => res.end(JSON.stringify(req.method === 'POST' ? {} : decision)))
@@ -127,7 +150,7 @@ describe('webhook provider with a dishonest server', () => {
     ['as in 0.1.x, a bare word', { decision: 'approved' }],
     ['signed with another secret', signDecision('another secret that is long enough too', valid)],
     ['turned from no to yes', { ...signDecision(SECRET, { ...valid, decision: 'rejected' }), decision: 'approved' }],
-    ['made for another transaction', signDecision(SECRET, { ...valid, transactionDigest: '0x00' })],
+    ['made for another transaction', signDecision(SECRET, { ...valid, digest: '0x00' })],
     ['made for another request', signDecision(SECRET, { ...valid, token: 'token-0' })],
     ['with a longer lifetime', signDecision(SECRET, { ...valid, expiresAt: new Date(Date.now() + 1e9).toISOString() })],
   ])('refuses a decision %s', async (_name, decision) => {

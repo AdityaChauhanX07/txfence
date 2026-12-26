@@ -3,7 +3,7 @@ import type { ApprovalProvider, ApprovalRequest } from '../approval/types.js'
 
 const makeApprovalRequest = (): ApprovalRequest => ({
   token: 'test-token-abc',
-  transactionDigest: `0x${'ab'.repeat(32)}`,
+  digest: `0x${'ab'.repeat(32)}`,
   transaction: {
     chain: 'ethereum',
     from: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',

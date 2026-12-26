@@ -1,9 +1,10 @@
 import { reserveCaps } from '../caps/reservation.js'
 import { noopTelemetry } from '../telemetry/noop.js'
 import type { Action } from '../types/action.js'
-import { assess } from './assess.js'
+import { assess, rejection } from './assess.js'
 import type { DryRunBlocker, DryRunResult } from './dry-run.js'
 import type { AgentOptions } from './options.js'
+import { checkRules, withFlags } from './rules.js'
 
 // The same checks as a real submission, without asking anyone, signing or sending.
 export async function runDryRun(action: Action, options: AgentOptions): Promise<DryRunResult> {
@@ -14,7 +15,8 @@ export async function runDryRun(action: Action, options: AgentOptions): Promise<
   try {
     const dryRunAt = Date.now()
     const assessment = await assess(action, options)
-    const { evaluation, simulation } = assessment
+    const { simulation } = assessment
+    let { evaluation } = assessment
     const blockers: DryRunBlocker[] = []
     let approvalRequired = false
     let capLockAvailable = true
@@ -28,16 +30,24 @@ export async function runDryRun(action: Action, options: AgentOptions): Promise<
     } else if (assessment.kind === 'simulation_failed') {
       blockers.push({ kind: 'simulation_failed', message: assessment.simulation.failure?.message ?? 'the simulation failed' })
     } else {
-      if (assessment.approvalReasons.length > 0) {
-        approvalRequired = true
-        blockers.push({ kind: 'approval_required', reasons: assessment.approvalReasons })
-      }
-      const caps = await reserveCaps(options.policy.capLocks ?? [], assessment.spends, options.capLockProvider)
-      if (caps.granted) {
-        await caps.reservation.release()
+      const rules = checkRules(options, assessment.spends)
+      if (rules.refused !== undefined) {
+        evaluation = rejection(evaluation, 'evaluateTemporalRules', 'temporal_rule_triggered', rules.refused)
+        blockers.push({ kind: 'policy_rejected', reason: 'temporal_rule_triggered', message: rules.refused })
       } else {
-        capLockAvailable = false
-        blockers.push({ kind: 'cap_lock_unavailable', message: caps.message })
+        evaluation = withFlags(evaluation, rules.flags)
+        const reasons = [...assessment.approvalReasons, ...rules.approvalReasons]
+        if (reasons.length > 0) {
+          approvalRequired = true
+          blockers.push({ kind: 'approval_required', reasons })
+        }
+        const caps = await reserveCaps(options.policy.capLocks ?? [], assessment.spends, options.capLockProvider)
+        if (caps.granted) {
+          await caps.reservation.release()
+        } else {
+          capLockAvailable = false
+          blockers.push({ kind: 'cap_lock_unavailable', message: caps.message })
+        }
       }
     }
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { formatAmount } from '../amounts.js'
+import { digestOfApproval } from '../approval/signature.js'
 import type { ApprovalProvider, ApprovalRequest } from '../approval/types.js'
 import { describeError } from '../errors/describe.js'
 import type { Action } from '../types/action.js'
@@ -26,9 +27,7 @@ export function buildApprovalRequest(input: {
 }): ApprovalRequest {
   const { action, policy, transaction, simulation, spends, reasons } = input
   const now = Date.now()
-  return {
-    token: randomUUID(),
-    transactionDigest: transaction.digest,
+  const shown = {
     transaction: {
       chain: transaction.chain,
       from: transaction.from,
@@ -37,6 +36,11 @@ export function buildApprovalRequest(input: {
       data: transaction.data,
     },
     spends: spends.map(named),
+  }
+  return {
+    token: randomUUID(),
+    digest: digestOfApproval(shown),
+    ...shown,
     reasons,
     action,
     simulation: {
@@ -53,7 +57,7 @@ export function buildApprovalRequest(input: {
   }
 }
 
-const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+export const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
 async function before<T>(deadline: number, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined

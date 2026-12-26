@@ -73,6 +73,19 @@ export function testAgent(chain: TestChain, setup: Setup = {}): Agent {
   })
 }
 
+// An adapter that lets something happen after the last check, right before the send.
+export const adapterWithSurprise = (surprise: () => Promise<void>): ReturnType<typeof createEvmAdapter> => {
+  const adapter = createEvmAdapter()
+  return {
+    ...adapter,
+    sign: async (...args) => {
+      const signed = await adapter.sign(...args)
+      await surprise()
+      return signed
+    },
+  }
+}
+
 // Checks the status and narrows the type.
 export function expectStatus<S extends ExecutionResult['status']>(
   result: ExecutionResult,

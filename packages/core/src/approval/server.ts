@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { describeError } from '../errors/describe.js'
 import {
+  digestOfApproval,
   isFormSignature,
   isRequestSignature,
   requireSecret,
@@ -46,7 +47,7 @@ function reviewPage(request: ApprovalRequest, formSignature: string): string {
     ['From', transaction.from],
     ['Sent to contract or address', transaction.to],
     ['Data', transaction.data],
-    ['Transaction hash before signing', request.transactionDigest],
+    ['Hash of the above', request.digest],
     ['Decide before', request.expiresAt],
   ]
   return page(
@@ -99,6 +100,7 @@ export function createApprovalServer(options: ApprovalServerOptions): Server {
     const body = await readBody(req)
     if (!isRequestSignature(secret, body, req.headers[SIGNATURE_HEADER])) return json(res, 401, { error: 'bad signature' })
     const request = JSON.parse(body) as ApprovalRequest
+    if (request.digest !== digestOfApproval(request)) return json(res, 400, { error: 'the digest does not match the transaction' })
     if (!(Date.parse(request.expiresAt) > Date.now())) return json(res, 400, { error: 'expired' })
     if (find(request.token) !== undefined) return json(res, 409, { error: 'already received' })
     entries.set(request.token, { request })
@@ -114,13 +116,13 @@ export function createApprovalServer(options: ApprovalServerOptions): Server {
   async function receiveDecision(req: IncomingMessage, res: ServerResponse, entry: Entry): Promise<void> {
     const form = new URLSearchParams(await readBody(req))
     const decision = form.get('decision')
-    const { token, transactionDigest, expiresAt } = entry.request
+    const { token, digest, expiresAt } = entry.request
     if (!isFormSignature(secret, token, form.get('form')) || (decision !== 'approved' && decision !== 'rejected')) {
       return html(res, 400, page('Not accepted', '<p>Open the review link again and use the buttons.</p>'))
     }
     if (find(token) === undefined) return html(res, 404, page('Too late', '<p>This request has expired.</p>'))
     if (entry.decision !== undefined) return html(res, 409, decidedPage(entry.decision.decision))
-    entry.decision = signDecision(secret, { token, transactionDigest, decision: decision satisfies ApprovalDecision, expiresAt })
+    entry.decision = signDecision(secret, { token, digest, decision: decision satisfies ApprovalDecision, expiresAt })
     html(res, 200, decidedPage(decision))
   }
 

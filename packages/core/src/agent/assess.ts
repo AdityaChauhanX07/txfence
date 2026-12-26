@@ -6,8 +6,6 @@ import { evaluate, evaluateDeclared } from '../engine/evaluate.js'
 import { bringsSomethingBack, getDeclaredSpends } from '../engine/spends.js'
 import { describeError } from '../errors/describe.js'
 import { noopTelemetry } from '../telemetry/noop.js'
-import { evaluateTemporalRules } from '../temporal/evaluate.js'
-import type { TriggeredRule } from '../temporal/types.js'
 import { findLimit, tokensOn } from '../tokens.js'
 import type { Action } from '../types/action.js'
 import type { ChainId, Policy, TokenAmount, TokenEntry } from '../types/policy.js'
@@ -16,6 +14,7 @@ import type { SimulationFailure, SimulationResult } from '../types/simulation.js
 import type { PreparedTransaction } from '../types/transaction.js'
 import type { AdapterContext, ChainAdapter } from './adapter.js'
 import type { AgentOptions } from './options.js'
+import { checkRules } from './rules.js'
 
 export type Assessment =
   | { kind: 'rejected'; evaluation: PolicyEvaluation; simulation?: SimulationResult }
@@ -27,14 +26,15 @@ export type Assessment =
       simulatedAt: number
       transaction: PreparedTransaction
       spends: TokenAmount[]
-      // Why a person has to agree. Empty when nobody has to.
+      // Why a person has to agree, apart from rules about recent behaviour.
       approvalReasons: string[]
-      flags: TriggeredRule[]
+      // The call takes something, brings nothing back, and nobody marked that as normal.
+      withoutReturn: boolean
       adapter: ChainAdapter
       context: AdapterContext
     }
 
-const rejection = (
+export const rejection = (
   evaluation: PolicyEvaluation,
   check: string,
   reason: PolicyRejectionReason,
@@ -107,9 +107,10 @@ function uniqueTokens(policies: Policy[], chain: ChainId): TokenEntry[] {
 
 // Prepares the transaction, measures what it does and decides whether it may go
 // ahead. Nothing is reserved, signed or sent here. submit and dryRun both use it.
-export async function assess(action: Action, options: AgentOptions): Promise<Assessment> {
+// `counted` is true when a payment that the rules already count is checked again.
+export async function assess(action: Action, options: AgentOptions, counted = false): Promise<Assessment> {
   const telemetry = options.telemetryProvider ?? noopTelemetry
-  const { policy, eventStore } = options
+  const { policy } = options
   const { chain } = action
 
   const evaluateInSpan = (simulation?: SimulationResult): ReturnType<typeof evaluateAll> => {
@@ -129,29 +130,14 @@ export async function assess(action: Action, options: AgentOptions): Promise<Ass
     }
   }
 
-  const checkRules = (evaluation: PolicyEvaluation, spends: TokenAmount[]): { refused?: PolicyEvaluation; triggered: TriggeredRule[] } => {
-    const rules = policy.temporalRules ?? []
-    if (rules.length === 0) return { triggered: [] }
-    const refuse = (message: string): { refused: PolicyEvaluation; triggered: TriggeredRule[] } => ({
-      refused: rejection(evaluation, 'evaluateTemporalRules', 'temporal_rule_triggered', message),
-      triggered: [],
-    })
-    if (eventStore === undefined) return refuse('the policy has temporal rules, but no eventStore is configured')
-    try {
-      const result = evaluateTemporalRules(rules, eventStore, spends, options.agentId ?? '')
-      return result.consequence?.kind === 'reject'
-        ? refuse(`temporal rule "${result.label ?? result.rule?.predicate.kind}": ${result.details}`)
-        : { triggered: result.all }
-    } catch (error) {
-      return refuse(`the temporal rules could not be evaluated: ${describeError(error)}`)
-    }
-  }
-
   // 1. What the action says about itself.
   const { evaluation: declared } = evaluateInSpan()
   if (!declared.passed) return { kind: 'rejected', evaluation: declared }
-  const early = checkRules(declared, getDeclaredSpends(action, policy))
-  if (early.refused !== undefined) return { kind: 'rejected', evaluation: early.refused }
+  // Refuses early what the rules would refuse anyway. A counted payment is past that.
+  const early = counted ? undefined : checkRules(options, getDeclaredSpends(action, policy)).refused
+  if (early !== undefined) {
+    return { kind: 'rejected', evaluation: rejection(declared, 'evaluateTemporalRules', 'temporal_rule_triggered', early) }
+  }
 
   // 2. The one exact transaction.
   const adapter = options.adapters[chain]
@@ -170,6 +156,8 @@ export async function assess(action: Action, options: AgentOptions): Promise<Ass
     gasBufferMultiplier: Math.max(...policies.map(p => p.gasBufferMultiplier)),
   }
 
+  // From before the simulation, so that a slow endpoint does not make it look fresh.
+  const simulatedAt = Date.now()
   const span = telemetry.startSpan('txfence.simulation', { 'txfence.chain': chain })
   let simulation: SimulationResult
   try {
@@ -197,7 +185,6 @@ export async function assess(action: Action, options: AgentOptions): Promise<Ass
   } finally {
     span.end()
   }
-  const simulatedAt = Date.now()
   const { transaction } = simulation
 
   // 3. What it really does.
@@ -229,12 +216,7 @@ export async function assess(action: Action, options: AgentOptions): Promise<Ass
     }
   }
 
-  // 5. Recent behaviour, with the measured amounts.
-  const { refused, triggered } = checkRules(evaluation, spends)
-  if (refused !== undefined) return { kind: 'rejected', evaluation: refused, simulation }
-  const flags = triggered.filter(t => t.rule.consequence.kind === 'flag_for_review')
-
-  // 6. Whether a person has to agree.
+  // 5. Whether a person has to agree.
   const { effects } = simulation
   const withoutReturn =
     action.kind === 'contract_call' && effects !== undefined &&
@@ -243,20 +225,17 @@ export async function assess(action: Action, options: AgentOptions): Promise<Ass
   const approvalReasons = [...new Set([
     ...deciding.flatMap(p => approvalReasonsFor(p, spends)),
     ...(withoutReturn ? [`the call takes ${spends.map(describeAmount).join(' and ')} and brings nothing back`] : []),
-    ...triggered
-      .filter(t => t.rule.consequence.kind === 'require_approval')
-      .map(t => `temporal rule "${t.label}": ${t.details}`),
   ])]
 
   return {
     kind: 'passed',
-    evaluation: flags.length === 0 ? evaluation : { ...evaluation, flags: flags.map(f => f.label) },
+    evaluation,
     simulation,
     simulatedAt,
     transaction,
     spends,
     approvalReasons,
-    flags,
+    withoutReturn,
     adapter,
     context,
   }

@@ -13,7 +13,7 @@ import {
 import type { NotificationEvent, Policy, StepExecutionResult } from '@txfence/core'
 import { AGENT, FRIEND, startTestChain, usdc } from './support/chain.js'
 import type { TestChain } from './support/chain.js'
-import { buildPolicy, expectRejected, expectStatus, testAgent } from './support/agent.js'
+import { adapterWithSurprise, buildPolicy, expectRejected, expectStatus, testAgent } from './support/agent.js'
 import type { Setup } from './support/agent.js'
 import { call, transferUsdc } from './support/actions.js'
 
@@ -35,21 +35,35 @@ const waitFor = async (check: () => boolean | Promise<boolean>) => {
 }
 
 describe('results after sending (C4, C5)', () => {
-  it('C4: a transaction that reverts on chain is reported as reverted, with its hash', async () => {
+  // A payment that a person approves, with something that happens before they do.
+  const payThroughGate = async (setup: Setup, beforeApproval: () => Promise<void>) => {
     await chain.write('TestGate', chain.gate, 'setClosed', [false])
     const approvals = createMemoryApprovalProvider()
     const pending = testAgent(chain, {
       approvals: { USDC: '1' }, contracts: [chain.gate], recipients: [FRIEND], approvalProvider: approvals,
-      policy: { humanApprovalTimeoutMs: 10_000 },
+      policy: { humanApprovalTimeoutMs: 10_000 }, ...setup,
     }).submit(call(chain.gate, 'pay(address,address,uint256)', [chain.USDC, FRIEND, usdc('500')], {
       spend: [{ token: 'USDC', amount: usdc('500'), decimals: 6 }],
     }))
     await waitFor(() => approvals.pending().length === 1)
-    await chain.write('TestGate', chain.gate, 'setClosed', [true])
+    await beforeApproval()
     approvals.decide(approvals.pending()[0]!.token, 'approved')
     const result = await pending
     await chain.write('TestGate', chain.gate, 'setClosed', [false])
+    return result
+  }
+
+  it('C4: a transaction that reverts on chain is reported as reverted, with its hash', async () => {
+    const result = await payThroughGate(
+      { adapter: adapterWithSurprise(() => chain.write('TestGate', chain.gate, 'setClosed', [true])) }, async () => undefined)
     expect(expectStatus(result, 'reverted').txHash).toMatch(HASH)
+  })
+
+  it('a transaction that would revert after the approval is not sent at all', async () => {
+    const sent = await chain.sentCount(AGENT)
+    const result = await payThroughGate({}, () => chain.write('TestGate', chain.gate, 'setClosed', [true]))
+    expect(expectStatus(result, 'simulation_failed').simulation.failure?.message).toBe('gate is closed')
+    expect(await chain.sentCount(AGENT)).toBe(sent)
   })
 
   it('C5: a payment that was mined is never reported as failed', async () => {

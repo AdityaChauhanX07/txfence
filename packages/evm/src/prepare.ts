@@ -62,7 +62,8 @@ export async function prepareTransaction(action: Action, context: AdapterContext
   try {
     gasEstimate = BigInt(await client.request({
       method: 'eth_estimateGas',
-      params: [{ from, to: call.to, value: `0x${call.value.toString(16)}`, data: call.data }],
+      // The same state as the simulation. Some nodes count waiting transactions otherwise.
+      params: [{ from, to: call.to, value: `0x${call.value.toString(16)}`, data: call.data }, 'latest'],
     }))
   } catch (error) {
     return { ok: false, failure: classifyEstimateError(error) }

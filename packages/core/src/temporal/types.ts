@@ -12,6 +12,8 @@ import type { PolicyRejectionReason } from '../types/receipt.js'
 
 export type PipelineEventOutcome = {
   status:
+    // On its way: it has passed the rules, but its result is not known yet.
+    | 'pending'
     | 'success'
     | 'policy_rejected'
     | 'simulation_failed'
@@ -51,8 +53,15 @@ export type EventFilter = {
 
 export type EventStore = {
   record: (event: PipelineEvent) => void
+  // Takes one event out again.
+  remove: (id: string) => void
+  // Runs `work` as one step. Nobody else may record anything in between, so that two
+  // payments cannot both pass a rule that has room for one.
+  atomically: <T>(work: () => T) => T
   query: (filter?: EventFilter) => PipelineEvent[]
+  // Must keep pending events, however old they are.
   prune: (olderThan: number) => void
+  // Newest first, without pending events.
   recent: (
     n: number,
     filter?: Omit<EventFilter, 'from' | 'to' | 'windowMs'>,

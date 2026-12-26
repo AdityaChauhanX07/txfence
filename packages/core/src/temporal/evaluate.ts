@@ -10,15 +10,32 @@ import type {
   TemporalEvaluationResult,
   EventStore,
   EventFilter,
+  PipelineEvent,
   TriggeredRule,
 } from './types.js'
+
+// Pending counts, and so does an unknown outcome, because the money may have moved.
+const WAS_SENT: ReadonlySet<string> = new Set(['pending', 'success', 'reverted', 'unknown'])
+const MAY_HAVE_MOVED: ReadonlySet<string> = new Set(['pending', 'success', 'unknown'])
 
 function evaluatePredicate(
   predicate: TemporalPredicate,
   store: EventStore,
   spends: TokenAmount[],
   agentId: string,
+  ownEventId: string | undefined,
 ): { triggered: boolean; details: string } {
+  const agent = agentId.length > 0 ? { agentId } : {}
+  // Events in the window, and everything that is still on its way however long that takes.
+  const inWindow = (windowMs: number, statuses: ReadonlySet<string>, filter: EventFilter = {}): PipelineEvent[] => {
+    const found = [
+      ...store.query({ ...agent, ...filter, windowMs }),
+      ...store.query({ ...agent, ...filter, status: 'pending' }),
+    ]
+    return [...new Map(found.map(e => [e.id, e])).values()]
+      .filter(e => e.id !== ownEventId && statuses.has(e.outcome.status))
+  }
+
   switch (predicate.kind) {
     case 'simulation_failure_rate': {
       const filter: EventFilter = {
@@ -38,12 +55,7 @@ function evaluatePredicate(
     }
 
     case 'contract_call_frequency': {
-      const filter: EventFilter = {
-        contractAddress: predicate.contractAddress,
-        windowMs: predicate.windowMs,
-        ...(agentId.length > 0 ? { agentId } : {}),
-      }
-      const calls = store.query(filter)
+      const calls = inWindow(predicate.windowMs, WAS_SENT, { contractAddress: predicate.contractAddress })
       const triggered = calls.length >= predicate.threshold
       return {
         triggered,
@@ -72,10 +84,7 @@ function evaluatePredicate(
     }
 
     case 'spend_velocity': {
-      // An unknown outcome counts, because the money may have moved.
-      const spent = store
-        .query({ windowMs: predicate.windowMs, ...(agentId.length > 0 ? { agentId } : {}) })
-        .filter(e => e.outcome.status === 'success' || e.outcome.status === 'unknown')
+      const spent = inWindow(predicate.windowMs, MAY_HAVE_MOVED)
         .flatMap(e => e.spends ?? [])
         .concat(spends)
         .filter(s => s.token === predicate.token)
@@ -127,11 +136,13 @@ const strength: Record<TemporalConsequence['kind'], number> = {
 }
 
 // Evaluates every rule. `spends` is what the current action takes from the wallet.
+// `ownEventId` is the pending event of this action, when it is checked again.
 export function evaluateTemporalRules(
   rules: TemporalRule[],
   store: EventStore,
   spends: TokenAmount[],
   agentId: string,
+  ownEventId?: string,
 ): TemporalEvaluationResult {
   if (rules.length === 0) {
     return { triggered: false, details: 'No temporal rules configured', all: [] }
@@ -139,7 +150,7 @@ export function evaluateTemporalRules(
 
   const all: TriggeredRule[] = []
   for (const rule of rules) {
-    const { triggered, details } = evaluatePredicate(rule.predicate, store, spends, agentId)
+    const { triggered, details } = evaluatePredicate(rule.predicate, store, spends, agentId, ownEventId)
     if (triggered) all.push({ rule, label: rule.label ?? rule.predicate.kind, details })
   }
 

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { sameAddress } from '../address.js'
+import { describeAmount } from '../amounts.js'
 import { reserveCaps } from '../caps/reservation.js'
 import type { CapReservation } from '../caps/reservation.js'
 import { describeError } from '../errors/describe.js'
@@ -18,19 +20,32 @@ import type {
 } from '../types/receipt.js'
 import type { SimulationResult } from '../types/simulation.js'
 import type { SignedTransaction } from '../types/transaction.js'
-import { buildApprovalRequest, waitForDecision } from './approve.js'
-import { assess } from './assess.js'
+import { buildApprovalRequest, sleep, waitForDecision } from './approve.js'
+import { assess, rejection } from './assess.js'
 import type { Assessment } from './assess.js'
 import type { AgentOptions, PipelineAuditOutcome } from './options.js'
+import { checkRules, countPayment, withFlags } from './rules.js'
 
 type Run = {
   result: ExecutionResult
   evaluation: PolicyEvaluation
   simulation?: SimulationResult
   spends?: TokenAmount[]
+  // The entry that counts this payment while its result is not known.
+  eventId?: string
 }
 
 type Passed = Extract<Assessment, { kind: 'passed' }>
+
+// Used when the policy sets no simulationStalenessMs.
+const DEFAULT_STALENESS_MS = 60_000
+// How often a transaction is prepared again when others keep using the wallet.
+const MAX_ATTEMPTS = 4
+
+// Nonces of transactions that were sent and still wait for their block, by wallet. An
+// endpoint that does not know them yet would hand out the same nonce again, and the
+// next payment would replace the one before.
+const waitingNonces = new Map<string, Set<number>>()
 
 // Signing and sending happen one at a time per wallet, so that two transactions
 // never use the same nonce. This covers one process.
@@ -67,20 +82,41 @@ function rejected(
   return {
     status: 'policy_rejected',
     action,
-    evaluation: {
-      ...evaluation,
-      passed: false,
-      checksRun: [...evaluation.checksRun, check],
-      rejectionReason: reason,
-      message,
-    },
+    evaluation: rejection(evaluation, check, reason, message),
   }
+}
+
+// The result of an assessment that did not pass.
+const refusal = (action: Action, assessment: Exclude<Assessment, Passed>): ExecutionResult =>
+  assessment.kind === 'rejected'
+    ? { status: 'policy_rejected', action, evaluation: assessment.evaluation }
+    : { status: 'simulation_failed', action, simulation: assessment.simulation }
+
+// What a second check found that the first one, or the person, did not agree to.
+function findChange(agreed: Passed, next: Passed, approved: boolean): string | undefined {
+  const [a, b] = [agreed.transaction, next.transaction]
+  if (
+    a.chain !== b.chain || a.chainId !== b.chainId || !sameAddress(a.from, b.from) || !sameAddress(a.to, b.to) ||
+    a.value !== b.value || a.data.toLowerCase() !== b.data.toLowerCase()
+  ) {
+    return 'the transaction itself is not the same any more'
+  }
+  const before = approved ? 'a person approved' : 'the check before allowed'
+  for (const spend of next.spends) {
+    const known = agreed.spends.find(s => s.token === spend.token)
+    if (known === undefined || spend.amount > known.amount) {
+      return `the transaction would now take ${describeAmount(spend)}, but ${before} ` +
+        `${known === undefined ? `no ${spend.token}` : `only ${describeAmount(known)}`}`
+    }
+  }
+  return approved && next.withoutReturn && !agreed.withoutReturn
+    ? 'the call would now bring nothing back, which was not the case when a person approved it'
+    : undefined
 }
 
 async function approve(action: Action, passed: Passed, options: AgentOptions): Promise<ExecutionResult | 'approved'> {
   const { approvalProvider, policy } = options
   const { approvalReasons, evaluation, spends } = passed
-  if (approvalReasons.length === 0) return 'approved'
   if (approvalProvider === undefined) {
     return rejected(
       action, evaluation, 'checkApproval', 'approval_provider_missing',
@@ -133,14 +169,22 @@ async function approve(action: Action, passed: Passed, options: AgentOptions): P
 // are given back in one place, unless the money may have moved.
 async function execute(
   action: Action,
-  passed: Passed,
+  first: Passed,
   reservation: CapReservation,
+  eventId: string,
   options: AgentOptions,
-): Promise<ExecutionResult> {
-  const { adapter, context, transaction, evaluation, simulation, simulatedAt } = passed
+): Promise<{ result: ExecutionResult; last: Passed }> {
   const { policy, receiptStore, signer } = options
+  const { adapter, context } = first
   const { rpcUrl } = context
+  const { chain, from } = first.transaction
+  const wallet = `${chain}:${from.toLowerCase()}`
 
+  // Caps, rules and the approval are for the amounts in `agreed`: those of the first
+  // check, or those a person saw. A later check may only find the same or less.
+  let agreed = first
+  let last = first
+  let approved = false
   let signed: SignedTransaction | undefined
   let mayHaveMoved = false
 
@@ -157,39 +201,96 @@ async function execute(
     reason: { code, message },
   })
 
-  try {
-    const approval = await approve(action, passed, options)
-    if (approval !== 'approved') return approval
-
-    const stalenessMs = Date.now() - simulatedAt
-    if (policy.simulationStalenessMs !== undefined && stalenessMs >= policy.simulationStalenessMs) {
-      return { status: 'simulation_stale', action, simulation, stalenessMs }
+  // Prepares the same transaction with a new nonce and new fees, measures it and
+  // checks everything once more.
+  const checkAgain = async (): Promise<ExecutionResult | undefined> => {
+    const next = await assess(action, options, true)
+    if (next.kind !== 'passed') return refusal(action, next)
+    const rules = checkRules(options, next.spends, eventId)
+    if (rules.refused !== undefined) {
+      return rejected(action, next.evaluation, 'evaluateTemporalRules', 'temporal_rule_triggered', rules.refused)
     }
+    const change = findChange(agreed, next, approved)
+    if (change !== undefined) {
+      return rejected(action, next.evaluation, 'checkAgain', 'changed_since_check', `${change}. Nothing was sent. Submit it again`)
+    }
+    last = {
+      ...next,
+      evaluation: { ...next.evaluation, ...(first.evaluation.flags !== undefined ? { flags: first.evaluation.flags } : {}) },
+      approvalReasons: [...next.approvalReasons, ...rules.approvalReasons],
+    }
+    return undefined
+  }
 
-    const sending = await inWalletQueue(`${transaction.chain}:${transaction.from.toLowerCase()}`, async () => {
+  const sign = async (): Promise<ExecutionResult | 'signed' | 'needs_approval'> => {
+    const maxAgeMs = policy.simulationStalenessMs ?? DEFAULT_STALENESS_MS
+    const age = (): number => Date.now() - last.simulatedAt
+    // Time has passed while a person decided, so the first check is not enough.
+    let again = approved
+    for (let attempt = 1; ; attempt++) {
+      if (again || age() >= maxAgeMs) {
+        const refused = await checkAgain()
+        if (refused !== undefined) return refused
+        if (!approved && last.approvalReasons.length > 0) return 'needs_approval'
+        const stalenessMs = age()
+        if (stalenessMs >= maxAgeMs) return { status: 'simulation_stale', action, simulation: last.simulation, stalenessMs }
+      }
+      if (waitingNonces.get(wallet)?.has(last.transaction.nonce) === true) {
+        if (attempt === MAX_ATTEMPTS) {
+          return failed('nonce_changed', 'the RPC endpoint does not see the payment before this one, which still waits for its block. Try again later')
+        }
+        await sleep(attempt * 500)
+        again = true
+        continue
+      }
       try {
-        signed = await adapter.sign(transaction, signer, context)
+        signed = await adapter.sign(last.transaction, signer, context)
+        return 'signed'
       } catch (error) {
         // By name, because the adapter can come from another copy of this package.
-        return error instanceof Error && error.name === 'NonceChangedError'
-          ? failed('nonce_changed', error.message)
-          : failed('signing_failed', describeError(error))
+        if (!(error instanceof Error && error.name === 'NonceChangedError')) return failed('signing_failed', describeError(error))
+        if (attempt === MAX_ATTEMPTS) return failed('nonce_changed', error.message)
+        again = true
       }
+    }
+  }
+
+  const signAndSend = (): Promise<ExecutionResult | SignedTransaction | 'needs_approval'> =>
+    inWalletQueue(wallet, async () => {
+      const outcome = await sign()
+      if (outcome !== 'signed') return outcome
+      if (signed === undefined) return failed('signing_failed', 'the adapter returned no signed transaction')
       mayHaveMoved = true
       try {
-        await adapter.send(signed, { chain: transaction.chain, rpcUrl, mevProtection: policy.mevProtection ?? 'none' })
+        await adapter.send(signed, { chain, rpcUrl, mevProtection: policy.mevProtection ?? 'none' })
+        waitingNonces.set(wallet, (waitingNonces.get(wallet) ?? new Set()).add(last.transaction.nonce))
         return signed
       } catch (error) {
         return unknown('send_failed', `sending reported an error, but the transaction may still be mined: ${describeError(error)}`)
       }
     })
+
+  const work = async (): Promise<ExecutionResult> => {
+    let sending: Awaited<ReturnType<typeof signAndSend>> = 'needs_approval'
+    if (first.approvalReasons.length === 0) sending = await signAndSend()
+    // Also when only the second check found a reason to ask. A person is asked once.
+    if (sending === 'needs_approval') {
+      const approval = await approve(action, last, options)
+      if (approval !== 'approved') return approval
+      approved = true
+      agreed = last
+      sending = await signAndSend()
+    }
+    if (sending === 'needs_approval') return failed('unexpected_error', 'the approval was not used')
     if ('status' in sending) return sending
 
     let outcome
     try {
-      outcome = await adapter.confirm(sending.hash, { chain: transaction.chain, rpcUrl })
+      outcome = await adapter.confirm(sending.hash, { chain, rpcUrl })
     } catch (error) {
       return unknown('not_confirmed', `the transaction was sent, but not confirmed: ${describeError(error)}`)
+    } finally {
+      waitingNonces.get(wallet)?.delete(last.transaction.nonce)
     }
 
     if (outcome.status === 'reverted') {
@@ -206,8 +307,8 @@ async function execute(
     const receipt: SuccessReceipt = {
       status: 'success',
       action,
-      policyEvaluation: evaluation,
-      simulation,
+      policyEvaluation: last.evaluation,
+      simulation: last.simulation,
       txHash: sending.hash,
       confirmedAtBlock: outcome.blockNumber,
       confirmedAtMs: Date.now(),
@@ -224,10 +325,15 @@ async function execute(
       return unknown('cap_not_committed', `the transaction was mined, but a cap could not be updated: ${describeError(error)}`)
     }
     return { status: 'success', receipt }
+  }
+
+  try {
+    return { result: await work(), last }
   } catch (error) {
-    return mayHaveMoved
+    const result = mayHaveMoved
       ? unknown('unexpected_error', `the transaction was sent, then something failed: ${describeError(error)}`)
       : failed('unexpected_error', describeError(error))
+    return { result, last }
   } finally {
     if (!mayHaveMoved) await reservation.release()
   }
@@ -235,24 +341,34 @@ async function execute(
 
 async function run(action: Action, options: AgentOptions): Promise<Run> {
   const assessment = await assess(action, options)
-  const { evaluation, simulation } = assessment
-
-  if (assessment.kind === 'rejected') {
-    return { result: { status: 'policy_rejected', action, evaluation }, evaluation, ...(simulation !== undefined ? { simulation } : {}) }
-  }
-  if (assessment.kind === 'simulation_failed') {
-    return { result: { status: 'simulation_failed', action, simulation: assessment.simulation }, evaluation, simulation: assessment.simulation }
+  if (assessment.kind !== 'passed') {
+    const { evaluation, simulation } = assessment
+    return { result: refusal(action, assessment), evaluation, ...(simulation !== undefined ? { simulation } : {}) }
   }
 
-  const { flags, spends } = assessment
+  const { evaluation, simulation, spends } = assessment
+  const caps = await reserveCaps(options.policy.capLocks ?? [], spends, options.capLockProvider)
+  if (!caps.granted) {
+    return { evaluation, simulation, result: rejected(action, evaluation, 'checkCapLock', 'cap_lock_unavailable', caps.message) }
+  }
+
+  const counted = countPayment(action, options, spends)
+  if (counted.refused !== undefined) {
+    await caps.reservation.release()
+    return {
+      evaluation,
+      simulation,
+      result: rejected(action, evaluation, 'evaluateTemporalRules', 'temporal_rule_triggered', counted.refused),
+    }
+  }
+  const { eventId, flags } = counted
   if (flags.length > 0) {
     notify(options, { kind: 'flagged_for_review', action, rules: flags.map(({ label, details }) => ({ label, details })) })
   }
-
-  const base = { evaluation, simulation: assessment.simulation, spends }
-  const caps = await reserveCaps(options.policy.capLocks ?? [], spends, options.capLockProvider)
-  if (!caps.granted) {
-    return { ...base, result: rejected(action, evaluation, 'checkCapLock', 'cap_lock_unavailable', caps.message) }
+  const passed: Passed = {
+    ...assessment,
+    evaluation: withFlags(evaluation, flags),
+    approvalReasons: [...assessment.approvalReasons, ...counted.approvalReasons],
   }
 
   const span = (options.telemetryProvider ?? noopTelemetry).startSpan('txfence.execution', {
@@ -260,9 +376,9 @@ async function run(action: Action, options: AgentOptions): Promise<Run> {
     'txfence.action.kind': action.kind,
   })
   try {
-    const result = await execute(action, assessment, caps.reservation, options)
+    const { result, last } = await execute(action, passed, caps.reservation, eventId, options)
     span.setStatus(result.status === 'success' ? 'ok' : 'error', result.status)
-    return { ...base, result }
+    return { eventId, evaluation: last.evaluation, simulation: last.simulation, spends: last.spends, result }
   } finally {
     span.end()
   }
@@ -312,7 +428,7 @@ function eventOutcome(result: ExecutionResult): PipelineEventOutcome {
 // Writes the outcome to the audit log and the event store. Returns what went wrong.
 async function writeLogs(
   action: Action,
-  { result, evaluation, simulation, spends }: Run,
+  { result, evaluation, simulation, spends, eventId }: Run,
   options: AgentOptions,
   intent?: IntentContext,
 ): Promise<string | undefined> {
@@ -333,15 +449,19 @@ async function writeLogs(
     problems.push(`the audit log entry could not be written: ${describeError(error)}`)
   }
   try {
-    eventStore?.record({
-      id: randomUUID(),
-      timestamp: Date.now(),
-      agentId: agentId ?? '',
-      chain: action.chain,
-      action,
-      outcome: eventOutcome(result),
-      ...(spends !== undefined && (result.status === 'success' || result.status === 'unknown') ? { spends } : {}),
-      ...(evaluation.flags !== undefined ? { flags: evaluation.flags } : {}),
+    // The final result takes the place of the pending entry.
+    eventStore?.atomically(() => {
+      if (eventId !== undefined) eventStore.remove(eventId)
+      eventStore.record({
+        id: randomUUID(),
+        timestamp: Date.now(),
+        agentId: agentId ?? '',
+        chain: action.chain,
+        action,
+        outcome: eventOutcome(result),
+        ...(spends !== undefined && (result.status === 'success' || result.status === 'unknown') ? { spends } : {}),
+        ...(evaluation.flags !== undefined ? { flags: evaluation.flags } : {}),
+      })
     })
   } catch (error) {
     problems.push(`the event could not be recorded: ${describeError(error)}`)

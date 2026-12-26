@@ -33,6 +33,7 @@ const CHECK_OF_REASON: Record<PolicyRejectionReason, string> = {
   cap_lock_unavailable: 'checkCapLock',
   temporal_rule_triggered: 'evaluateTemporalRules',
   approval_provider_missing: 'checkApproval',
+  changed_since_check: 'checkAgain',
 }
 
 // What changes for one action when policy A is replaced by policy B.

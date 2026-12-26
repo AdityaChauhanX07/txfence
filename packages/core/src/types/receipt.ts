@@ -70,6 +70,7 @@ export type PolicyRejectionReason =
   | 'cap_lock_unavailable'
   | 'temporal_rule_triggered'
   | 'approval_provider_missing'
+  | 'changed_since_check'
 
 export type PolicyEvaluation = {
   passed: boolean
