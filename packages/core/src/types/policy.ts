@@ -27,6 +27,10 @@ export type ContractEntry = {
   bytecodeHash?: string
   ownerAddress?: string
   expiresAt?: number
+  // A call that takes tokens or coins and brings no listed token or coin back needs a
+  // person, whatever the amount. Set this to true for a contract where that is normal,
+  // for example a vault for deposits. The limits and caps still apply.
+  allowPaymentsWithoutReturn?: boolean
 }
 
 export type RecipientEntry = {
@@ -70,8 +74,8 @@ export type Policy = {
   capLockMode: CapLockMode
   capLocks?: CapConfig[]
 
-  // Refuse to send when the simulation is older than this, for example after a
-  // long wait for approval.
+  // How old the last check may be when the transaction is signed. An older one is
+  // repeated. 60 seconds when not set. After an approval it is always repeated.
   simulationStalenessMs?: number
 
   mevProtection?: MevProtectionMode

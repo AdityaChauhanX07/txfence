@@ -61,6 +61,11 @@ export function getDeclaredSpends(
   }
 }
 
+// Whether the wallet gets a listed token or the native coin.
+export const bringsSomethingBack = (effects: MeasuredEffects, policy: Policy, chain: ChainId): boolean =>
+  effects.balanceChanges.some(c =>
+    c.change > 0n && (c.token === NATIVE || findTokenByAddress(policy, chain, c.token) !== undefined))
+
 export type MeasuredSpends = {
   spends: TokenAmount[]
   // Addresses of assets that left the wallet but are not in the policy.

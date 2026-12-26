@@ -90,7 +90,7 @@ describe('calls that take more than they say', () => {
   })
 
   it('refuses a declared amount above the limit and allows one below it', async () => {
-    const agent = testAgent(chain, { contracts: [chain.gate] })
+    const agent = testAgent(chain, { contracts: [{ address: chain.gate, chain: 'ethereum', allowPaymentsWithoutReturn: true }] })
     expectRejected(await agent.submit(pay('1001', { spend: spend('1001') })), 'spend_exceeds_cap')
     await nothingWasSent()
     expectStatus(await agent.submit(pay('5', { spend: spend('5') })), 'success')

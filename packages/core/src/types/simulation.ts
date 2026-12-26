@@ -32,6 +32,9 @@ export type SimulationFailure = {
 export type BalanceChange = {
   token: string
   change: bigint
+  // What the token's own transfer events add up to for the wallet. When less is left
+  // than they say, tokens went somewhere nobody was told about.
+  reported: bigint
 }
 
 export type AllowanceGrant = {
@@ -45,6 +48,8 @@ export type OwnerEvent = {
   contract: string
   kind: 'transfer' | 'approval' | 'approval_for_all'
   shape: 'fungible' | 'nft' | 'unreadable'
+  // Who receives the tokens. Always given for a transfer that is 'fungible'.
+  to?: string
 }
 
 export type MeasuredEffects = {

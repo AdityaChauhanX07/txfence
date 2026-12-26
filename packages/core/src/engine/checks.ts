@@ -8,7 +8,7 @@ import type { PolicyRejectionReason } from '../types/receipt.js'
 import type { MeasuredEffects, SimulationResult } from '../types/simulation.js'
 import type { DecodedTokenCall, PreparedTransaction } from '../types/transaction.js'
 import type { MetadataVerifier } from '../verification/provider.js'
-import { getDeclaredSpends, getMeasuredSpends, readTokenCall } from './spends.js'
+import { bringsSomethingBack, getDeclaredSpends, getMeasuredSpends, readTokenCall } from './spends.js'
 
 export type CheckResult = {
   name: string
@@ -31,7 +31,7 @@ const fail = (
   message: message ?? getPolicyRejectionMessage(reason, bound),
 })
 
-const findContract = (policy: Policy, chain: ChainId, address: string): ContractEntry | undefined =>
+export const findContract = (policy: Policy, chain: ChainId, address: string): ContractEntry | undefined =>
   policy.allowedContracts.find(e => e.chain === chain && sameAddress(e.address, address))
 
 const isExpired = (entry: ContractEntry): boolean =>
@@ -269,6 +269,39 @@ export function checkTransaction(bound: BoundAction, transaction: PreparedTransa
   }
 }
 
+const ZERO_ADDRESS = `0x${'0'.repeat(40)}`
+
+// Tokens that keep shares, like stETH, may round their events down by one base unit.
+const ROUNDING = 1n
+
+// A token can have many methods that pay someone. So when a listed token is called,
+// the receivers are read from what happened, whatever the method is called.
+function checkReceivers(name: string, bound: BoundAction, transaction: PreparedTransaction, effects: MeasuredEffects): CheckResult {
+  const { action: { chain }, policy } = bound
+  const token = findTokenByAddress(policy, chain, transaction.to)
+  if (token === undefined) return pass(name)
+  const refuse = (message: string): CheckResult => fail(name, 'recipient_not_allowed', bound, message)
+  const returned = bringsSomethingBack(effects, policy, chain)
+
+  for (const { contract, kind, to } of effects.ownerEvents) {
+    if (kind !== 'transfer' || !sameAddress(contract, transaction.to)) continue
+    if (to === undefined) return refuse(`the transaction would move ${token.symbol}, but not to a known address`)
+    if (sameAddress(to, effects.owner)) continue
+    if (sameAddress(to, ZERO_ADDRESS)) {
+      if (!returned) return refuse(`the transaction would destroy ${token.symbol} and bring nothing back`)
+    } else if (!mayReceive(policy, chain, to, false)) {
+      return refuse(recipientMessage(to, chain, false))
+    }
+  }
+
+  // Tokens like WETH report unwrapping only with an event of their own.
+  const balance = effects.balanceChanges.find(c => sameAddress(c.token, transaction.to))
+  if (balance !== undefined && balance.reported - balance.change > ROUNDING && !returned) {
+    return refuse(`the transaction would take ${token.symbol} without an event that says who receives it`)
+  }
+  return pass(name)
+}
+
 export type EffectCheck = CheckResult & { spends?: TokenAmount[] }
 
 // Compares the measured effect with the action and with the limits.
@@ -323,6 +356,9 @@ export function checkEffect(
 
   const limits = checkLimits(name, bound, spends)
   if (!limits.passed) return limits
+
+  const receivers = checkReceivers(name, bound, transaction, effects)
+  if (!receivers.passed) return receivers
 
   const changeOf = (symbol: string): bigint => {
     const address = findToken(policy, chain, symbol)?.address

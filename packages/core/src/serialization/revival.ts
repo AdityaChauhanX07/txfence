@@ -55,7 +55,7 @@ export function reviveSimulationResult(obj: Json): void {
     reviveFields(transaction['decoded'], 'amount')
   }
   if (isObject(effects)) {
-    each(effects['balanceChanges'], change => reviveFields(change, 'change'))
+    each(effects['balanceChanges'], change => reviveFields(change, 'change', 'reported'))
     each(effects['allowances'], reviveTokenAmount)
   }
 }

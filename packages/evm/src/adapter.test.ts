@@ -5,7 +5,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEvmAdapter } from './adapter.js'
 import { getViemChain } from './chains.js'
-import { classifyEstimateError, classifySimulateError, describeRevert } from './errors.js'
+import { classifyEstimateError, classifyFailedCall, classifySimulateError, describeRevert } from './errors.js'
 import { applyGasMultiplier, digestOf, unsignedFields } from './prepare.js'
 import { relayUrl } from './send.js'
 import { privateKeySigner } from './signers.js'
@@ -214,6 +214,19 @@ describe('errors of a node', () => {
     expect(classifySimulateError({ status: 429, message: 'slow down' }).kind).toBe('rpc_error')
     expect(classifySimulateError({ code: -32601, message: 'unknown method' }).kind).toBe('not_measurable')
     expect(describeRevert('0xdeadbeef', '')).toBe('custom error 0xdeadbeef')
+  })
+
+  it('does not call a nonce that does not fit a revert', () => {
+    for (const failure of [
+      classifySimulateError({ code: -38011, message: 'nonce too high' }),
+      classifyFailedCall({ code: -38011, message: 'nonce too high' }, '0x'),
+      classifyFailedCall({ code: -32000, message: 'invalid nonce: have 6, want 5' }, '0x'),
+    ]) {
+      expect(failure.kind).toBe('not_measurable')
+      expect(failure.message).toContain('still waits for its block')
+    }
+    expect(classifyFailedCall({ code: 3, message: 'execution reverted: no nonce for you', data: '0xdeadbeef' }, '0x').kind).toBe('reverted')
+    expect(classifyFailedCall(undefined, '0x')).toEqual({ kind: 'reverted', message: 'the transaction reverts without a reason' })
   })
 })
 

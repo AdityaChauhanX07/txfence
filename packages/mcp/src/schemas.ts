@@ -80,6 +80,7 @@ export const policySchema = z.object({
     bytecodeHash: z.string().optional(),
     ownerAddress: z.string().optional(),
     expiresAt: z.number().optional(),
+    allowPaymentsWithoutReturn: z.boolean().optional(),
   }).strict()),
   allowedRecipients: z.union([z.literal('any'), z.array(z.object({ address: z.string(), chain }).strict())]).optional(),
   requireSimulation: z.boolean().default(true),

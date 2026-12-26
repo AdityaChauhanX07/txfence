@@ -91,7 +91,7 @@ export function makeTransaction(action: Action): PreparedTransaction {
 
 // What an honest chain would measure for this action.
 export function makeEffects(action: Action): MeasuredEffects {
-  const out = (spent: TokenAmount) => ({ token: addressOf(spent.token), change: -spent.amount })
+  const changeOf = (symbol: string, change: bigint) => ({ token: addressOf(symbol), change, reported: change })
   const call = action.kind === 'contract_call' ? readTokenCall(action) : undefined
   const spent =
     action.kind === 'transfer' ? [action.token]
@@ -99,7 +99,7 @@ export function makeEffects(action: Action): MeasuredEffects {
     : sumByToken([...(action.value !== undefined ? [action.value] : []), ...(action.spend ?? [])])
   return {
     owner: OWNER,
-    balanceChanges: [...spent.map(out), ...(action.kind === 'swap' ? [{ token: addressOf(action.to), change: 1n }] : [])],
+    balanceChanges: [...spent.map(s => changeOf(s.token, -s.amount)), ...(action.kind === 'swap' ? [changeOf(action.to, 1n)] : [])],
     allowances: call?.kind === 'approve' && action.kind === 'contract_call' && !sameAddress(action.contract, ROUTER)
       ? [{ token: action.contract, spender: call.spender, amount: call.amount }]
       : [],

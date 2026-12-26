@@ -3,7 +3,7 @@ import { validateConfig } from './validate.js'
 import type { Policy } from '../types/policy.js'
 import { FRIEND, makePolicy, ROUTER, STRANGER, TOKENS, usdc } from '../testing/fixtures.js'
 
-const validPolicy: Policy = makePolicy({ maxSpendPerTx: [usdc(1000n)], humanApprovalThreshold: [usdc(100n)], simulationStalenessMs: 60_000, tokens: TOKENS.filter(t => t.symbol === 'USDC') })
+const validPolicy: Policy = makePolicy({ maxSpendPerTx: [usdc(1000n)], humanApprovalThreshold: [usdc(100n)], simulationStalenessMs: 60_000, tokens: TOKENS.filter(t => t.symbol === 'USDC'), capLocks: [{ capId: 'day', absoluteCap: { token: 'USDC', maxAmount: 5000n } }] })
 
 describe('validateConfig — valid policy', () => {
   it('returns valid: true for a well-configured policy', () => {
@@ -11,6 +11,25 @@ describe('validateConfig — valid policy', () => {
     expect(result.valid).toBe(true)
     expect(result.errors).toHaveLength(0)
     expect(result.warnings).toHaveLength(0)
+  })
+})
+
+describe('validateConfig: allowed contracts', () => {
+  const { capLocks: _, ...withoutCaps } = validPolicy
+
+  it('warns when contracts are allowed without a cap on the total', () => {
+    const { valid, warnings } = validateConfig(withoutCaps)
+    expect(valid).toBe(true)
+    expect(warnings).toEqual([expect.objectContaining({ field: 'capLocks', message: expect.stringContaining('A cap limits the total') })])
+    expect(validateConfig({ ...withoutCaps, allowedContracts: [] }).warnings).toEqual([])
+  })
+
+  it('takes only true or false for allowPaymentsWithoutReturn', () => {
+    const entry = (value: unknown) => ({
+      ...validPolicy, allowedContracts: [{ address: ROUTER, chain: 'ethereum' as const, allowPaymentsWithoutReturn: value as boolean }],
+    })
+    expect(validateConfig(entry(true)).valid).toBe(true)
+    expect(validateConfig(entry('yes')).valid).toBe(false)
   })
 })
 

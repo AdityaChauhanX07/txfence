@@ -28,7 +28,7 @@ export default defineConfig({
     maxSpendPerTx: [tokenAmount('1000', USDC)],
     humanApprovalThreshold: [tokenAmount('100', USDC)],
     humanApprovalTimeoutMs: 1000,
-    allowedContracts: [{ address: '${vault}', chain: 'ethereum' }, { address: '${router}', chain: 'ethereum' }],
+    allowedContracts: [{ address: '${vault}', chain: 'ethereum', allowPaymentsWithoutReturn: true }, { address: '${router}', chain: 'ethereum' }],
     allowedRecipients: [{ address: '${FRIEND}', chain: 'ethereum' }],
     requireSimulation: true,
     simulationStalenessMs: 60_000,

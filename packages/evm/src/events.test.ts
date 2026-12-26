@@ -1,7 +1,7 @@
 import { encodeAbiParameters, encodeEventTopics, pad, parseAbi } from 'viem'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { NATIVE_LOG_ADDRESS, nativeChange, readOwnerEvents } from './events.js'
+import { NATIVE_LOG_ADDRESS, nativeChange, readOwnerEvents, reportedChange } from './events.js'
 import type { Log } from './events.js'
 
 const OWNER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
@@ -28,6 +28,10 @@ describe('readOwnerEvents', () => {
     expect(eventsOf(transfer(OWNER, OTHER), transfer(OTHER, OWNER), transfer(OTHER, CONTRACT))).toEqual(['transfer fungible'])
   })
 
+  it('names the receiver of a transfer', () => {
+    expect(readOwnerEvents([transfer(OWNER, OTHER)], OWNER).events[0]?.to).toBe(OTHER.toLowerCase())
+  })
+
   it('tells a token approval with its spender', () => {
     const log: Log = { address: CONTRACT, topics: topics('Approval', { owner: OWNER, spender: OTHER }), data: number(1n) }
     expect(eventsOf(log)).toEqual(['approval fungible'])
@@ -49,6 +53,13 @@ describe('readOwnerEvents', () => {
       ({ address: CONTRACT, topics: [name], data: `0x${words.map(w => w.slice(2)).join('')}` })
     expect(eventsOf(withData(word(OWNER), word(OTHER), number(1n)))).toEqual(['transfer unreadable'])
     expect(eventsOf(withData(word(CONTRACT), word(OTHER), number(1n)))).toEqual([])
+  })
+})
+
+describe('reportedChange', () => {
+  it('adds up the events of one token only', () => {
+    const logs = [transfer(OWNER, OTHER, 10n), transfer(OTHER, OWNER, 3n), transfer(OWNER, OTHER, 100n, OTHER), transfer(OTHER, CONTRACT, 5n)]
+    expect(reportedChange(logs, CONTRACT.toUpperCase().replace('X', 'x'), OWNER)).toBe(-7n)
   })
 })
 

@@ -1,9 +1,9 @@
 import { describeAmount } from '../amounts.js'
-import { checkMetadata } from '../engine/checks.js'
+import { checkMetadata, findContract } from '../engine/checks.js'
 import type { LeafResult } from '../engine/composite.js'
 import { evaluateTree, listPolicies } from '../engine/composite.js'
 import { evaluate, evaluateDeclared } from '../engine/evaluate.js'
-import { getDeclaredSpends } from '../engine/spends.js'
+import { bringsSomethingBack, getDeclaredSpends } from '../engine/spends.js'
 import { describeError } from '../errors/describe.js'
 import { noopTelemetry } from '../telemetry/noop.js'
 import { evaluateTemporalRules } from '../temporal/evaluate.js'
@@ -235,8 +235,14 @@ export async function assess(action: Action, options: AgentOptions): Promise<Ass
   const flags = triggered.filter(t => t.rule.consequence.kind === 'flag_for_review')
 
   // 6. Whether a person has to agree.
+  const { effects } = simulation
+  const withoutReturn =
+    action.kind === 'contract_call' && effects !== undefined &&
+    effects.balanceChanges.some(c => c.change < 0n) && !bringsSomethingBack(effects, policy, chain) &&
+    deciding.some(p => findContract(p, chain, action.contract)?.allowPaymentsWithoutReturn !== true)
   const approvalReasons = [...new Set([
     ...deciding.flatMap(p => approvalReasonsFor(p, spends)),
+    ...(withoutReturn ? [`the call takes ${spends.map(describeAmount).join(' and ')} and brings nothing back`] : []),
     ...triggered
       .filter(t => t.rule.consequence.kind === 'require_approval')
       .map(t => `temporal rule "${t.label}": ${t.details}`),

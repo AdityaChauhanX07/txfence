@@ -80,9 +80,9 @@ describe('runPipeline: the measured effect decides', () => {
   })
 
   it.each([
-    ['takes more than declared', { balanceChanges: [{ token: USDC, change: -101n }, { token: 'native', change: 1n }] }, 'undeclared_spend'],
-    ['takes another token', { balanceChanges: [{ token: USDC, change: -100n }, { token: 'native', change: -1n }] }, 'undeclared_spend'],
-    ['gives nothing back', { balanceChanges: [{ token: USDC, change: -100n }] }, 'swap_output_missing'],
+    ['takes more than declared', { balanceChanges: [{ token: USDC, change: -101n, reported: -101n }, { token: 'native', change: 1n, reported: 1n }] }, 'undeclared_spend'],
+    ['takes another token', { balanceChanges: [{ token: USDC, change: -100n, reported: -100n }, { token: 'native', change: -1n, reported: -1n }] }, 'undeclared_spend'],
+    ['gives nothing back', { balanceChanges: [{ token: USDC, change: -100n, reported: -100n }] }, 'swap_output_missing'],
     ['gives an allowance to a stranger', { allowances: [{ token: USDC, spender: STRANGER, amount: 1n }] }, 'recipient_not_allowed'],
     ['moves an unknown asset', { ownerEvents: [{ contract: STRANGER, kind: 'transfer', shape: 'fungible' }] }, 'unlisted_asset_moved'],
     ['approves everything in a collection', { ownerEvents: [{ contract: STRANGER, kind: 'approval_for_all', shape: 'nft' }] }, 'unlisted_asset_moved'],

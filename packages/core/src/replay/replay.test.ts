@@ -109,7 +109,7 @@ describe('replayAuditLog: the recorded simulation', () => {
   it('is used, so that a hidden spend is found again', async () => {
     const action = makeTransfer(100n)
     const simulation = makeSimulation(action, {
-      effects: { ...makeEffects(action), balanceChanges: [{ token: USDC, change: -900n }] },
+      effects: { ...makeEffects(action), balanceChanges: [{ token: USDC, change: -900n, reported: -900n }] },
     })
     const log = makeMockAuditLog([{ id: 'hidden', timestamp: 1, action, passed: true, simulation }])
     const result = await replayAuditLog(log, basePolicy)

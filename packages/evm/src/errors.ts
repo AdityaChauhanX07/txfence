@@ -52,9 +52,32 @@ export function classifyEstimateError(error: unknown): SimulationFailure {
 const revertText = (message: string): string =>
   /execution reverted:?\s*(.*)/i.exec(message)?.[1]?.trim() || 'the transaction reverts without a reason'
 
+// eth_simulateV1 has two error codes of its own for a nonce that does not fit.
+const isNonceError = (code: number | undefined, message: string): boolean =>
+  code === -38010 || code === -38011 || (code !== undefined && /\bnonce\b/i.test(message))
+
+const cannotSimulateNext = (message: string): SimulationFailure => ({
+  kind: 'not_measurable',
+  message:
+    'another transaction of this wallet still waits for its block, and the RPC endpoint cannot simulate the next one ' +
+    `before that. Try again later or use another endpoint. The endpoint said: ${message}`,
+})
+
+// The transaction itself failed inside eth_simulateV1.
+export function classifyFailedCall(error: { code?: number; message?: string; data?: Hex } | undefined, returnData: Hex): SimulationFailure {
+  const { code, message = '' } = error ?? {}
+  const data = error?.data ?? returnData
+  if (data === '0x' && isNonceError(code, message)) return cannotSimulateNext(message)
+  return {
+    kind: 'reverted',
+    message: describeRevert(data, message === '' ? 'the transaction reverts without a reason' : message),
+  }
+}
+
 // An error from eth_simulateV1 as a whole, not from a call inside it.
 export function classifySimulateError(error: unknown): SimulationFailure {
   const { code, status, message } = readRpcError(error)
+  if (isNonceError(code, message)) return cannotSimulateNext(message)
   if (isInsufficientFunds(message)) {
     return { kind: 'reverted', message: NOT_ENOUGH_COINS }
   }

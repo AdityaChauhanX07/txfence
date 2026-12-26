@@ -85,6 +85,12 @@ export async function startTestChain(args: string[] = []) {
         await anvil.rpc('anvil_setStorageAt', [address, key, await publicClient.getStorageAt({ address: model, slot: key })])
       }
     },
+    // From now on one block every few seconds, like a real chain. 0 mines at once again.
+    mineEvery: async (seconds: number) => {
+      await anvil.rpc('evm_setIntervalMining', [seconds])
+      await anvil.rpc('evm_setAutomine', [seconds === 0])
+      if (seconds === 0) await anvil.rpc('evm_mine')
+    },
     // Sets an allowance directly from the agent wallet, outside txfence.
     approveAsAgent: async (token: Hex, spender: Hex, amount: bigint) => {
       const hash = await createWalletClient({ account: privateKeyToAccount(KEYS[0]), chain: mainnet, transport })

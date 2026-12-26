@@ -20,15 +20,19 @@ const addressOf = (topic: Hex | undefined): Hex => `0x${(topic ?? '').slice(-40)
 const isNativeLog = (log: Log): boolean =>
   log.address.toLowerCase() === NATIVE_LOG_ADDRESS && log.topics[0] === TRANSFER && log.topics.length === 3
 
-// Net change of the native coin, without gas fees.
-export function nativeChange(logs: Log[], owner: Hex): bigint {
+// What the transfer events of one contract add up to for the owner.
+export function reportedChange(logs: Log[], token: string, owner: Hex): bigint {
   let change = 0n
-  for (const log of logs.filter(isNativeLog)) {
-    if (log.topics[2]?.toLowerCase() === word(owner)) change += BigInt(log.data)
-    if (log.topics[1]?.toLowerCase() === word(owner)) change -= BigInt(log.data)
+  for (const { address, topics, data } of logs) {
+    if (address.toLowerCase() !== token.toLowerCase() || topics[0] !== TRANSFER || topics.length !== 3 || data.length !== 66) continue
+    if (topics[2]?.toLowerCase() === word(owner)) change += BigInt(data)
+    if (topics[1]?.toLowerCase() === word(owner)) change -= BigInt(data)
   }
   return change
 }
+
+// Net change of the native coin, without gas fees.
+export const nativeChange = (logs: Log[], owner: Hex): bigint => reportedChange(logs, NATIVE_LOG_ADDRESS, owner)
 
 export type OwnerEvents = {
   events: OwnerEvent[]
@@ -49,8 +53,8 @@ export function readOwnerEvents(logs: Log[], owner: Hex): OwnerEvents {
     const contract = log.address.toLowerCase() as Hex
     const mentionsOwner = rest.includes(me) || log.data.toLowerCase().slice(2).includes(me.slice(2))
 
-    const add = (kind: OwnerEvent['kind'], shape: OwnerEvent['shape']): void => {
-      events.push({ contract, kind, shape })
+    const add = (kind: OwnerEvent['kind'], shape: OwnerEvent['shape'], to?: Hex): void => {
+      events.push({ contract, kind, shape, ...(to !== undefined ? { to } : {}) })
     }
 
     if (name === TRANSFER || name === APPROVAL) {
@@ -60,7 +64,7 @@ export function readOwnerEvents(logs: Log[], owner: Hex): OwnerEvents {
       if (!fungible && !nft) {
         if (mentionsOwner) add(kind, 'unreadable')
       } else if (rest[0] === me) {
-        add(kind, fungible ? 'fungible' : 'nft')
+        add(kind, fungible ? 'fungible' : 'nft', kind === 'transfer' ? addressOf(rest[1]) : undefined)
         if (fungible && kind === 'approval') approvals.push({ token: contract, spender: addressOf(rest[1]) })
       }
     } else if (name === APPROVAL_FOR_ALL) {

@@ -123,15 +123,9 @@ export function validateConfig(policy: Policy): ConfigValidationResult {
   if (!(policy.humanApprovalTimeoutMs >= 1000)) {
     addError('humanApprovalTimeoutMs', `${policy.humanApprovalTimeoutMs}ms is too short for a person. Use at least 1000`)
   }
-  const mayAsk = policy.maxSpendPerTx.some(limit => {
-    const threshold = thresholdOf(limit)
-    return threshold === undefined || threshold.amount < limit.amount
-  })
   const { simulationStalenessMs } = policy
   if (simulationStalenessMs !== undefined && !(simulationStalenessMs > 0)) {
     addError('simulationStalenessMs', 'must be more than 0')
-  } else if (mayAsk && simulationStalenessMs === undefined) {
-    addWarning('simulationStalenessMs', 'is not set. After a long wait for approval the chain may have changed since the check')
   }
 
   // ── Gas and simulation ────────────────────────────────────────────────────
@@ -154,6 +148,9 @@ export function validateConfig(policy: Policy): ConfigValidationResult {
     if (!policy.chains.includes(entry.chain)) addWarning(field, `is for ${entry.chain}, which is not in "chains"`)
     if (entry.ownerAddress !== undefined && !isAddress(entry.ownerAddress)) addError(field, `the owner "${entry.ownerAddress}" is not an address`)
     if (entry.bytecodeHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(entry.bytecodeHash)) addError(field, 'the bytecodeHash is not 0x followed by 64 hex characters')
+    if (entry.allowPaymentsWithoutReturn !== undefined && typeof entry.allowPaymentsWithoutReturn !== 'boolean') {
+      addError(field, 'allowPaymentsWithoutReturn must be true or false')
+    }
     if (entry.expiresAt !== undefined && entry.expiresAt <= Date.now()) {
       addWarning(`${field}.expiresAt`, `expired at ${new Date(entry.expiresAt).toISOString()}, so calls to this contract are rejected`)
     }
@@ -185,6 +182,13 @@ export function validateConfig(policy: Policy): ConfigValidationResult {
       if (typeof maxAmount !== 'bigint' || maxAmount < 0n) addError(field, 'maxAmount must be a bigint of 0 or more, in base units')
     }
     if (rollingWindow !== undefined && !(rollingWindow.windowMs > 0)) addError(field, 'windowMs must be more than 0')
+  }
+  if (policy.allowedContracts.length > 0 && capLocks.length === 0) {
+    addWarning(
+      'capLocks',
+      'is empty, but "allowedContracts" is not. Through an allowed contract the agent can lose up to its limit in every ' +
+      'transaction, again and again. A cap limits the total',
+    )
   }
   for (const capId of duplicates(capLocks.map(c => c.capId))) addError('capLocks', `"${capId}" is listed twice`)
 

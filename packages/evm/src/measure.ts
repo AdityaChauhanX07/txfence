@@ -12,12 +12,12 @@ import { sameAddress } from '@txfence/core'
 import { encodeFunctionData, erc20Abi, numberToHex } from 'viem'
 import type { Hex, PublicClient } from 'viem'
 import { connect } from './chains.js'
-import { classifySimulateError, describeRevert } from './errors.js'
-import { nativeChange, readOwnerEvents } from './events.js'
+import { classifyFailedCall, classifySimulateError } from './errors.js'
+import { nativeChange, readOwnerEvents, reportedChange } from './events.js'
 import type { Log } from './events.js'
 
 type Call = { from: Hex; to: Hex; data?: Hex; value?: Hex; gas?: Hex; nonce?: Hex; maxFeePerGas?: Hex; maxPriorityFeePerGas?: Hex }
-type CallResult = { status: Hex; returnData: Hex; logs?: Log[]; error?: { message?: string; data?: Hex } }
+type CallResult = { status: Hex; returnData: Hex; logs?: Log[]; error?: { code?: number; message?: string; data?: Hex } }
 
 class Stop extends Error {
   constructor(readonly failure: SimulationFailure) {
@@ -90,8 +90,7 @@ async function runAround(
     throw notMeasurable('the RPC endpoint does not report movements of the native coin in eth_simulateV1')
   }
   if (own.status !== '0x1') {
-    const data = own.error?.data ?? own.returnData
-    throw new Stop({ kind: 'reverted', message: describeRevert(data, own.error?.message ?? 'the transaction reverts without a reason') })
+    throw new Stop(classifyFailedCall(own.error, own.returnData))
   }
   return { before: results.slice(1, before.length + 1), tx: own, after: results.slice(before.length + 2) }
 }
@@ -104,6 +103,7 @@ async function measureEffects(client: PublicClient, block: Block, tx: PreparedTr
 
   const run = await runAround(client, block, tx, [...decimals, ...balances], balances)
 
+  const logs = run.tx.logs ?? []
   const balanceChanges: BalanceChange[] = contracts.map((token, i) => {
     const name = `${token.symbol} (${token.address})`
     const onChain = asNumber(run.before[i])
@@ -119,11 +119,10 @@ async function measureEffects(client: PublicClient, block: Block, tx: PreparedTr
           : `${name} has ${onChain} decimals on chain, but ${token.decimals} in the policy. Correct "tokens"`,
       )
     }
-    return { token: token.address, change: after - before }
+    return { token: token.address, change: after - before, reported: reportedChange(logs, token.address, owner) }
   })
-
-  const logs = run.tx.logs ?? []
-  balanceChanges.push({ token: 'native', change: nativeChange(logs, owner) })
+  const coins = nativeChange(logs, owner)
+  balanceChanges.push({ token: 'native', change: coins, reported: coins })
 
   const { events, approvals } = readOwnerEvents(logs, owner)
   const allowances = await measureAllowances(client, block, tx, balanceChanges, approvals.filter(
