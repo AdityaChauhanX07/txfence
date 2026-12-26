@@ -1,5 +1,3 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 import type { Hex } from 'viem'
 import type { Policy, Signer, TokenEntry } from '@txfence/core'
@@ -9,6 +7,7 @@ import { AGENT, ATTACKER, FRIEND, KEYS, eth, startTestChain, usdc, wbtc } from '
 import type { TestChain } from './support/chain.js'
 import { buildPolicy, expectRejected, expectStatus, testAgent } from './support/agent.js'
 import { call, encode, swap, transferEth, transferUsdc } from './support/actions.js'
+import { withRpcProxy } from './support/proxy.js'
 
 let chain: TestChain
 let trap: Hex
@@ -175,30 +174,8 @@ describe('calls that cannot be checked', () => {
 })
 
 describe('the RPC endpoint', () => {
-  const withProxy = async (
-    answer: (request: { method: string }) => object | undefined,
-    test: (url: string) => Promise<void>,
-  ) => {
-    const server = createServer((req, res) => {
-      let body = ''
-      req.on('data', part => { body += part })
-      req.on('end', () => {
-        const request = JSON.parse(body) as { id: number; method: string }
-        const own = answer(request)
-        res.setHeader('content-type', 'application/json')
-        if (own !== undefined) return void res.end(JSON.stringify({ jsonrpc: '2.0', id: request.id, ...own }))
-        void fetch(chain.rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
-          .then(r => r.text()).then(text => res.end(text))
-      })
-    })
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()))
-    try {
-      await test(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
-    } finally {
-      server.closeAllConnections()
-      server.close()
-    }
-  }
+  const withProxy = (answer: (request: { method: string }) => object | undefined, test: (url: string) => Promise<void>) =>
+    withRpcProxy(chain.rpcUrl, answer, test)
 
   it('refuses when the endpoint cannot simulate', async () => {
     await withProxy(r => r.method === 'eth_simulateV1' ? { error: { code: -32601, message: 'the method does not exist' } } : undefined, async rpcUrl => {
