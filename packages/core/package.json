@@ -1,8 +1,8 @@
 {
   "name": "@txfence/core",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "Policy engine and agent orchestration for txfence. Cap locking, receipt storage, webhook approval, temporal rules, intent execution, and chain-agnostic policy expressions.",
+  "description": "Policy, checks and agent of txfence. Measures what a transaction really does before an autonomous agent sends it.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

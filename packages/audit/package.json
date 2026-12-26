@@ -1,8 +1,8 @@
 {
   "name": "@txfence/audit",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "Append-only audit log for txfence agents. Captures every policy evaluation, simulation, approval, and execution outcome.",
+  "description": "A log of every decision a txfence agent makes.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

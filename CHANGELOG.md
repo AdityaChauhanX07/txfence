@@ -2,6 +2,52 @@
 
 All notable changes to txfence are documented here.
 
+The versions v0.1.0 to v0.46.0 below were steps of the development. They were never published under these numbers: npm only has 0.1.0 and 0.1.2. From 0.2.0 on, the numbers here are those on npm. Some of what the old entries describe did not work as described, was removed in 0.2.0 or belongs to a paused package.
+
+---
+
+## 0.2.0
+
+A smaller txfence that checks what a transaction really does. This version changes the API: see [MIGRATION.md](MIGRATION.md).
+
+**Released packages:** `core`, `evm`, `audit`, `mcp` and `cli`, for Ethereum, Arbitrum, Optimism and Base. **Paused:** `solana`, `cosmos`, `react`, `monitor`, `provenance`, `verify`, `redis`, `storage-pg` and `storage-sqlite`. They have known problems and should not be used.
+
+**The check**
+
+- The exact transaction that is signed is simulated with `eth_simulateV1`, and what leaves the wallet is measured, including the native coin and allowances. Before, only the description of the action was checked.
+- Limits are set per token. A token without a limit cannot be spent. Before, amounts of different tokens were compared with one limit.
+- Recipients and spenders have to be on a list. Tokens have to be listed with their address and decimals.
+- Token transfers call the token contract. Before, they sent the amount as ETH.
+- Contract calls encode the method and its arguments. A swap needs the router call.
+- Addresses are compared without regard to upper and lower case.
+- Pinned contracts are really checked. Without a verifier they are refused.
+
+**Results**
+
+- New: `reverted`, `unknown` with the transaction hash, and `approval_rejected`.
+- A transaction that was mined and failed is `reverted`. Before, it was reported as `success`.
+- A payment that was mined is never reported as failed because a receipt, a cap or a log entry could not be written.
+- Caps are reserved before sending, given back when nothing moved, and kept when the outcome is unknown.
+
+**Approvals**
+
+- A decision is signed for one request and one exact transaction, expires, and counts once. Opening the link decides nothing.
+- `createApprovalServer` shows the request and takes the decision.
+
+**Use**
+
+- `createAgent` takes one options object. `agent.submit` takes only an action.
+- No tool of the MCP server accepts a policy or an endpoint from the caller.
+- `txfence init` creates a config that passes `txfence check-policy`. Amounts are written as people say them.
+- Messages say what was refused, by which rule and what to change.
+- The CLI and the MCP server can be installed from npm and started. The audit package can be loaded.
+- An agent is not created if its policy asks for a protection that is not configured.
+
+**Removed**
+
+- Fork simulation, `runPipeline`, `executeIntent` as a function, the executor argument, the built-in public endpoints, and the commands `verify`, `stress-test` and `provenance`.
+
+
 ---
 
 ## v0.46.0

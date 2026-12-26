@@ -1,8 +1,8 @@
 {
   "name": "@txfence/evm",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "EVM adapter for txfence. Builds, simulates, measures, signs and sends transactions on Ethereum, Arbitrum, Optimism and Base.",
+  "description": "Builds, simulates, signs and sends transactions for txfence on Ethereum, Arbitrum, Optimism and Base.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

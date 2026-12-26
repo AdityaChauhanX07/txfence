@@ -1,5 +1,13 @@
 # @txfence/audit
 
+## 0.2.0
+
+- The package can be installed and loaded
+- New outcomes: `reverted`, `unknown`, `approval_rejected`
+- Entries have the measured effect
+
+[How to move from 0.1](https://github.com/AdityaChauhanX07/txfence/blob/main/MIGRATION.md)
+
 ## 0.1.2
 
 ### Patch Changes

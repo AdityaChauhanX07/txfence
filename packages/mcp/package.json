@@ -1,8 +1,8 @@
 {
   "name": "@txfence/mcp",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "MCP server for txfence. Gives any MCP-compatible AI assistant the ability to simulate, evaluate, and execute on-chain transactions within a declared policy boundary.",
+  "description": "MCP server and config file of txfence. Lets an assistant propose transactions within your policy.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

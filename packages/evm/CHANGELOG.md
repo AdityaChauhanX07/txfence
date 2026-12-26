@@ -1,5 +1,14 @@
 # @txfence/evm
 
+## 0.2.0
+
+- `createEvmAdapter` replaces the separate functions to simulate, build, execute and broadcast
+- The signed transaction is exactly the simulated one
+- `eth_simulateV1` is required
+- The built-in public endpoints are removed
+
+[How to move from 0.1](https://github.com/AdityaChauhanX07/txfence/blob/main/MIGRATION.md)
+
 ## 0.1.2
 
 ### Patch Changes

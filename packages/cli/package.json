@@ -1,8 +1,8 @@
 {
   "name": "@txfence/cli",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "Command-line interface for txfence: policy checks, simulation, dry runs, submission, replay and intents.",
+  "description": "The txfence command. Checks a policy, tries actions against it and sends them.",
   "type": "module",
   "files": [
     "dist",
