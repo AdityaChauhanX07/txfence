@@ -67,7 +67,8 @@ describe('runPipeline: simulation', () => {
   it('simulates, signs and sends the same transaction with the correct rpcUrl', async () => {
     const adapter = makeAdapter()
     await submit(makeSwap(), { adapters: { ethereum: adapter } })
-    const tx = makeTransaction(makeSwap())
+    const prepared = await adapter.prepare.mock.results[0]!.value
+    const tx = { ...makeTransaction(makeSwap()), nonce: prepared.transaction.nonce }
     expect(adapter.simulate).toHaveBeenCalledWith(tx, expect.objectContaining({ rpcUrl: 'http://mock', from: OWNER }))
     expect(adapter.sign.mock.calls[0]![0]).toEqual(adapter.simulate.mock.calls[0]![0])
     expect(adapter.send).toHaveBeenCalledWith({ raw: '0x02', hash: HASH }, { chain: 'ethereum', rpcUrl: 'http://mock', mevProtection: 'none' })

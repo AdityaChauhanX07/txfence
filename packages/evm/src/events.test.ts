@@ -1,7 +1,7 @@
 import { encodeAbiParameters, encodeEventTopics, pad, parseAbi } from 'viem'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { NATIVE_LOG_ADDRESS, nativeChange, readOwnerEvents, reportedChange } from './events.js'
+import { findNativeLogAddress, NATIVE_LOG_ADDRESSES, readOwnerEvents, reportedChange } from './events.js'
 import type { Log } from './events.js'
 
 const OWNER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
@@ -63,14 +63,17 @@ describe('reportedChange', () => {
   })
 })
 
-describe('nativeChange', () => {
-  it('adds up the movements of the coin', () => {
-    const logs = [
-      transfer(OWNER, OTHER, 10n, NATIVE_LOG_ADDRESS),
-      transfer(OTHER, OWNER, 3n, NATIVE_LOG_ADDRESS),
-      transfer(OWNER, OTHER, 100n),
-    ]
-    expect(nativeChange(logs, OWNER)).toBe(-7n)
+describe('the native coin', () => {
+  it.each(NATIVE_LOG_ADDRESSES)('is read from %s', address => {
+    const logs = [transfer(OWNER, OTHER, 10n, address), transfer(OTHER, OWNER, 3n, address), transfer(OWNER, OTHER, 100n)]
+    expect(findNativeLogAddress([logs[0]!], OWNER, 10n)).toBe(address)
+    expect(reportedChange(logs, address, OWNER)).toBe(-7n)
     expect(eventsOf(logs[0]!)).toEqual([])
+  })
+
+  it('is read once when a node reports it in both ways, and not at all when it reports nothing', () => {
+    const [real, simulated] = NATIVE_LOG_ADDRESSES
+    expect(findNativeLogAddress([transfer(OWNER, OTHER, 1n, simulated), transfer(OWNER, OTHER, 1n, real)], OWNER, 1n)).toBe(real)
+    expect(findNativeLogAddress([transfer(OWNER, OTHER, 1n)], OWNER, 1n)).toBeUndefined()
   })
 })

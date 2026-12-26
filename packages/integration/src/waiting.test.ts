@@ -210,6 +210,14 @@ describe('a second payment while the first one waits for its block', () => {
     })
   })
 
+  it('waits for an endpoint that does not know yet that the first payment was mined', async () => {
+    await behind(4, async rpcUrl => {
+      const agent = testAgent(chain, { recipients: [FRIEND], rpcUrl })
+      expectStatus(await agent.submit(transferUsdc('10', FRIEND)), 'success')
+      expectStatus(await agent.submit(transferUsdc('20', FRIEND)), 'success')
+    })
+  })
+
   it('never replaces the first payment', async () => {
     await behind(Infinity, async url => {
       const sum = await paid(async () => {

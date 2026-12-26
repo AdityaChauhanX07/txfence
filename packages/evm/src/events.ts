@@ -4,9 +4,14 @@ import type { Hex } from 'viem'
 
 export type Log = { address: Hex; topics: Hex[]; data: Hex }
 
-// Nodes report movements of the native coin as Transfer events from this address
-// when eth_simulateV1 is called with traceTransfers.
-export const NATIVE_LOG_ADDRESS = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+// Movements of the native coin look like Transfer events of one of these addresses. The
+// first is written by the network itself (EIP-7708), the second is added by the node
+// when eth_simulateV1 is called with traceTransfers. No contract can exist at either.
+export const NATIVE_LOG_ADDRESSES = [
+  '0xfffffffffffffffffffffffffffffffffffffffe',
+  '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+] as const
+export type NativeLogAddress = (typeof NATIVE_LOG_ADDRESSES)[number]
 
 const TRANSFER = toEventSelector('Transfer(address,address,uint256)')
 const APPROVAL = toEventSelector('Approval(address,address,uint256)')
@@ -18,7 +23,7 @@ const word = (address: Hex): Hex => pad(address.toLowerCase() as Hex)
 const addressOf = (topic: Hex | undefined): Hex => `0x${(topic ?? '').slice(-40)}`
 
 const isNativeLog = (log: Log): boolean =>
-  log.address.toLowerCase() === NATIVE_LOG_ADDRESS && log.topics[0] === TRANSFER && log.topics.length === 3
+  NATIVE_LOG_ADDRESSES.some(a => a === log.address.toLowerCase()) && log.topics[0] === TRANSFER && log.topics.length === 3
 
 // What the transfer events of one contract add up to for the owner.
 export function reportedChange(logs: Log[], token: string, owner: Hex): bigint {
@@ -31,8 +36,10 @@ export function reportedChange(logs: Log[], token: string, owner: Hex): bigint {
   return change
 }
 
-// Net change of the native coin, without gas fees.
-export const nativeChange = (logs: Log[], owner: Hex): bigint => reportedChange(logs, NATIVE_LOG_ADDRESS, owner)
+// Which address this node uses, found with a call that sends exactly `amount` coins. A
+// node that reports a movement in both ways is read once, not twice.
+export const findNativeLogAddress = (logs: Log[], sender: Hex, amount: bigint): NativeLogAddress | undefined =>
+  NATIVE_LOG_ADDRESSES.find(address => reportedChange(logs, address, sender) === -amount)
 
 export type OwnerEvents = {
   events: OwnerEvent[]

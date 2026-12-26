@@ -34,7 +34,12 @@ export function describeRevert(data: Hex | undefined, fallback: string): string 
   return `custom error ${data.slice(0, 10)}`
 }
 
-const isInsufficientFunds = (message: string): boolean => /insufficient (funds|balance)/i.test(message)
+const isInsufficientFunds = (message: string): boolean => /insufficient (funds|balance)|OutOfFunds/i.test(message)
+
+// The node that answers does not have the block that another node of the same endpoint
+// has just named.
+export const isUnknownBlock = (error: unknown): boolean =>
+  /(block|header) not found|unknown block/i.test(readRpcError(error).message)
 
 // An error from estimating gas: either the transaction would fail, or the node
 // could not answer.
@@ -78,6 +83,7 @@ export function classifyFailedCall(error: { code?: number; message?: string; dat
 export function classifySimulateError(error: unknown): SimulationFailure {
   const { code, status, message } = readRpcError(error)
   if (isNonceError(code, message)) return cannotSimulateNext(message)
+  if (isUnknownBlock(error) || code === -32005 || /rate.?limit|usage limit|too many requests/i.test(message)) return { kind: 'rpc_error', message }
   if (isInsufficientFunds(message)) {
     return { kind: 'reverted', message: NOT_ENOUGH_COINS }
   }

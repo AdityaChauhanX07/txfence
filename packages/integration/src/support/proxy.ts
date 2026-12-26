@@ -11,11 +11,13 @@ export const close = (server: Server): void => {
   server.closeAllConnections()
 }
 
-// Stands between the agent and an endpoint and answers some requests itself.
+// Stands between the agent and an endpoint. It answers some requests itself and can
+// change the answers of the endpoint.
 export async function withRpcProxy(
   target: string,
   answer: (request: { method: string }) => object | undefined,
   test: (url: string) => Promise<void>,
+  change: (answer: string) => string = answer => answer,
 ): Promise<void> {
   const server = createServer((req, res) => {
     let body = ''
@@ -26,7 +28,7 @@ export async function withRpcProxy(
       res.setHeader('content-type', 'application/json')
       if (own !== undefined) return void res.end(JSON.stringify({ jsonrpc: '2.0', id: request.id, ...own }))
       void fetch(target, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
-        .then(r => r.text()).then(text => res.end(text))
+        .then(r => r.text()).then(text => res.end(change(text)))
     })
   })
   try {

@@ -142,13 +142,16 @@ export const makeReceipt = (action: Action = makeTransfer(), overrides: Partial<
   ...overrides,
 })
 
+// Goes up with every prepared transaction, as on a chain.
+let nonce = 0
+
 // Behaves like a chain on which every transaction works. The simulation says what
 // the action says, unless a test replaces it.
 export function makeAdapter(overrides: Partial<ChainAdapter> = {}) {
   const actions = new Map<string, Action>()
   const adapter = {
     prepare: vi.fn<ChainAdapter['prepare']>(async action => {
-      const transaction = makeTransaction(action)
+      const transaction = { ...makeTransaction(action), nonce: nonce++ }
       actions.set(transaction.data + transaction.to + transaction.value, action)
       return { ok: true, transaction }
     }),

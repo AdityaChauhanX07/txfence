@@ -12,9 +12,9 @@ import { sameAddress } from '@txfence/core'
 import { encodeFunctionData, erc20Abi, numberToHex } from 'viem'
 import type { Hex, PublicClient } from 'viem'
 import { connect } from './chains.js'
-import { classifyFailedCall, classifySimulateError } from './errors.js'
-import { nativeChange, readOwnerEvents, reportedChange } from './events.js'
-import type { Log } from './events.js'
+import { classifyFailedCall, classifySimulateError, isUnknownBlock } from './errors.js'
+import { findNativeLogAddress, readOwnerEvents, reportedChange } from './events.js'
+import type { Log, NativeLogAddress } from './events.js'
 
 type Call = { from: Hex; to: Hex; data?: Hex; value?: Hex; gas?: Hex; nonce?: Hex; maxFeePerGas?: Hex; maxPriorityFeePerGas?: Hex }
 type CallResult = { status: Hex; returnData: Hex; logs?: Log[]; error?: { code?: number; message?: string; data?: Hex } }
@@ -50,6 +50,22 @@ const asCall = (tx: PreparedTransaction): Call => ({
 
 type Block = { number: bigint; baseFeePerGas: bigint | null }
 
+// How long to wait for a node that does not know the newest block yet.
+const BEHIND_MS = 4000
+const BEHIND_PAUSE_MS = 400
+
+async function whenBlockIsKnown<T>(work: () => Promise<T>): Promise<T> {
+  const deadline = Date.now() + BEHIND_MS
+  for (;;) {
+    try {
+      return await work()
+    } catch (error) {
+      if (!isUnknownBlock(error) || Date.now() >= deadline) throw error
+      await new Promise(resolve => setTimeout(resolve, BEHIND_PAUSE_MS))
+    }
+  }
+}
+
 // Runs calls before and after the exact transaction, on the state of one block.
 async function runAround(
   client: PublicClient,
@@ -57,11 +73,11 @@ async function runAround(
   tx: PreparedTransaction,
   before: Call[],
   after: Call[],
-): Promise<{ before: CallResult[]; tx: CallResult; after: CallResult[] }> {
+): Promise<{ before: CallResult[]; tx: CallResult; after: CallResult[]; coin: NativeLogAddress }> {
   const calls = [{ from: PROBE, to: READER, value: '0x1' as Hex, gas: READ_GAS }, ...before, asCall(tx), ...after]
   let results: CallResult[] | undefined
   try {
-    const response = await client.request({
+    const response = await whenBlockIsKnown(() => client.request({
       method: 'eth_simulateV1',
       params: [
         {
@@ -75,7 +91,7 @@ async function runAround(
         },
         numberToHex(block.number),
       ],
-    } as never) as Array<{ calls?: CallResult[] }>
+    } as never)) as Array<{ calls?: CallResult[] }>
     results = response?.[0]?.calls
   } catch (error) {
     throw new Stop(classifySimulateError(error))
@@ -86,13 +102,14 @@ async function runAround(
   if (results?.length !== calls.length || probe === undefined || own === undefined) {
     throw notMeasurable('the RPC endpoint gave an incomplete answer to eth_simulateV1')
   }
-  if (nativeChange(probe.logs ?? [], PROBE) !== -1n) {
+  const coin = findNativeLogAddress(probe.logs ?? [], PROBE, 1n)
+  if (coin === undefined) {
     throw notMeasurable('the RPC endpoint does not report movements of the native coin in eth_simulateV1')
   }
   if (own.status !== '0x1') {
     throw new Stop(classifyFailedCall(own.error, own.returnData))
   }
-  return { before: results.slice(1, before.length + 1), tx: own, after: results.slice(before.length + 2) }
+  return { before: results.slice(1, before.length + 1), tx: own, after: results.slice(before.length + 2), coin }
 }
 
 async function measureEffects(client: PublicClient, block: Block, tx: PreparedTransaction, tokens: TokenEntry[]): Promise<MeasuredEffects> {
@@ -121,7 +138,8 @@ async function measureEffects(client: PublicClient, block: Block, tx: PreparedTr
     }
     return { token: token.address, change: after - before, reported: reportedChange(logs, token.address, owner) }
   })
-  const coins = nativeChange(logs, owner)
+  // Net change of the native coin, without gas fees.
+  const coins = reportedChange(logs, run.coin, owner)
   balanceChanges.push({ token: 'native', change: coins, reported: coins })
 
   const { events, approvals } = readOwnerEvents(logs, owner)

@@ -1,0 +1,42 @@
+name: Public endpoints
+
+# Simulates a small transfer on real networks. It has no key, signs nothing and sends
+# nothing. It says something about the endpoints of the day, so it never fails a build.
+on:
+  push:
+    branches: [fix/0.2.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  endpoints:
+    name: Read-only check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prepare and simulate on public endpoints
+        run: pnpm --filter @txfence/integration endpoints

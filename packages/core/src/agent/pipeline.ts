@@ -42,10 +42,19 @@ const DEFAULT_STALENESS_MS = 60_000
 // How often a transaction is prepared again when others keep using the wallet.
 const MAX_ATTEMPTS = 4
 
-// Nonces of transactions that were sent and still wait for their block, by wallet. An
-// endpoint that does not know them yet would hand out the same nonce again, and the
-// next payment would replace the one before.
-const waitingNonces = new Map<string, Set<number>>()
+// Nonces this process has used, by wallet, and until when to remember them. An endpoint
+// that does not know the last payment yet would hand out the same nonce again, and the
+// next payment would replace the one before or fail.
+const usedNonces = new Map<string, Map<number, number>>()
+const REMEMBER_NONCE_MS = 60_000
+
+const isUsed = (wallet: string, nonce: number): boolean => (usedNonces.get(wallet)?.get(nonce) ?? 0) > Date.now()
+
+function rememberNonce(wallet: string, nonce: number, until: number): void {
+  const nonces = usedNonces.get(wallet) ?? new Map<number, number>()
+  for (const [old, end] of nonces) if (end <= Date.now()) nonces.delete(old)
+  usedNonces.set(wallet, nonces.set(nonce, until))
+}
 
 // Signing and sending happen one at a time per wallet, so that two transactions
 // never use the same nonce. This covers one process.
@@ -235,9 +244,9 @@ async function execute(
         const stalenessMs = age()
         if (stalenessMs >= maxAgeMs) return { status: 'simulation_stale', action, simulation: last.simulation, stalenessMs }
       }
-      if (waitingNonces.get(wallet)?.has(last.transaction.nonce) === true) {
+      if (isUsed(wallet, last.transaction.nonce)) {
         if (attempt === MAX_ATTEMPTS) {
-          return failed('nonce_changed', 'the RPC endpoint does not see the payment before this one, which still waits for its block. Try again later')
+          return failed('nonce_changed', 'the RPC endpoint does not know the payment before this one yet. Try again later')
         }
         await sleep(attempt * 500)
         again = true
@@ -263,7 +272,7 @@ async function execute(
       mayHaveMoved = true
       try {
         await adapter.send(signed, { chain, rpcUrl, mevProtection: policy.mevProtection ?? 'none' })
-        waitingNonces.set(wallet, (waitingNonces.get(wallet) ?? new Set()).add(last.transaction.nonce))
+        rememberNonce(wallet, last.transaction.nonce, Infinity)
         return signed
       } catch (error) {
         return unknown('send_failed', `sending reported an error, but the transaction may still be mined: ${describeError(error)}`)
@@ -287,10 +296,11 @@ async function execute(
     let outcome
     try {
       outcome = await adapter.confirm(sending.hash, { chain, rpcUrl })
+      rememberNonce(wallet, last.transaction.nonce, Date.now() + REMEMBER_NONCE_MS)
     } catch (error) {
+      // It may never be mined, so its nonce is free again.
+      rememberNonce(wallet, last.transaction.nonce, 0)
       return unknown('not_confirmed', `the transaction was sent, but not confirmed: ${describeError(error)}`)
-    } finally {
-      waitingNonces.get(wallet)?.delete(last.transaction.nonce)
     }
 
     if (outcome.status === 'reverted') {
