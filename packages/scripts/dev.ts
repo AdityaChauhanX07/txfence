@@ -67,7 +67,7 @@ anvilCheck.on('exit', (code) => {
       [
         '--fork-url', process.env.ETHEREUM_RPC_URL ?? 'https://ethereum.publicnode.com',
         '--port', '8545',
-        '--host', '0.0.0.0',
+        '--host', '127.0.0.1',
         '--block-time', '1',
         '--silent',
       ],

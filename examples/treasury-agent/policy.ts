@@ -1,78 +1,38 @@
-import type { Policy, CapConfig } from '@txfence/core'
+import { protocol, token, tokenAmount } from '@txfence/core'
+import type { CapConfig, Policy } from '@txfence/core'
 
-// Real Ethereum mainnet contract addresses
-export const UNISWAP_V3_ROUTER = '0xE592427A0AEce92De3Edee1F18E0157C05861564'
-export const ONEINCH_V5_ROUTER = '0x1111111254EEB25477B68fb85Ed929f73A960582'
+export const USDC = token('USDC', 'ethereum')
+export const ETH = token('ETH', 'ethereum')
 
-export const treasuryCapConfig: CapConfig[] = [
+export const SUPPLIER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+
+// At most 10,000 USDC in total and 2,000 USDC per hour, for as long as the program runs.
+export const treasuryCaps: CapConfig[] = [
   {
     capId: 'treasury-usdc',
-    absoluteCap: {
-      maxAmount: 500_000_000_000n,  // 500,000 USDC (6 decimals)
-      token: 'USDC',
-    },
-    rollingWindow: {
-      windowMs: 3_600_000,          // 1 hour
-      maxAmount: 100_000_000_000n,  // 100,000 USDC
-      token: 'USDC',
-    },
+    absoluteCap: { token: 'USDC', maxAmount: tokenAmount('10000', USDC).amount },
+    rollingWindow: { token: 'USDC', maxAmount: tokenAmount('2000', USDC).amount, windowMs: 3_600_000 },
     warningThresholdPct: 80,
   },
 ]
 
 export const treasuryPolicy: Policy = {
   chains: ['ethereum'],
-
-  // Maximum 10,000 USDC per transaction
-  maxSpendPerTx: { token: 'USDC', amount: 10_000_000_000n, decimals: 6 },
-
-  // Allowed contracts: Uniswap V3 Router and 1inch V5 Router
-  allowedContracts: [
-    {
-      address: UNISWAP_V3_ROUTER,
-      chain: 'ethereum',
-    },
-    {
-      address: ONEINCH_V5_ROUTER,
-      chain: 'ethereum',
-    },
-  ],
-
-  // Simulation required before every execution
-  requireSimulation: true,
-
-  // 1.2x gas buffer — matches the EVM adapter's DEFAULT_GAS_BUFFER
-  gasBufferMultiplier: 1.2,
-
-  // Human approval required above 50,000 USDC
-  humanApprovalThreshold: { token: 'USDC', amount: 50_000_000_000n, decimals: 6 },
-
-  // 60 second approval window
+  tokens: [USDC, ETH],
+  maxSpendPerTx: [tokenAmount('1000', USDC)],
+  humanApprovalThreshold: [tokenAmount('100', USDC)],
   humanApprovalTimeoutMs: 60_000,
-
+  allowedRecipients: [{ address: SUPPLIER, chain: 'ethereum' }],
+  allowedContracts: protocol('uniswap-v3', 'ethereum'),
+  requireSimulation: true,
+  simulationStalenessMs: 60_000,
+  gasBufferMultiplier: 1.2,
   capLockMode: 'per-agent',
-  capLocks: treasuryCapConfig,
+  capLocks: treasuryCaps,
 }
 
-// A stricter proposed policy for the diff example
+// A stricter version, for simulate-policy-change.ts.
 export const proposedPolicy: Policy = {
   ...treasuryPolicy,
-
-  // Reduce max spend per transaction to 5,000 USDC
-  maxSpendPerTx: { token: 'USDC', amount: 5_000_000_000n, decimals: 6 },
-
-  // Add bytecode hash pinning to Uniswap V3 (illustrative — not a real hash)
-  allowedContracts: [
-    {
-      address: UNISWAP_V3_ROUTER,
-      chain: 'ethereum',
-      // In production, fetch the real bytecode hash:
-      // const code = await publicClient.getBytecode({ address: UNISWAP_V3_ROUTER })
-      // const hash = keccak256(code)
-    },
-    {
-      address: ONEINCH_V5_ROUTER,
-      chain: 'ethereum',
-    },
-  ],
+  maxSpendPerTx: [tokenAmount('500', USDC)],
 }

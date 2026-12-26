@@ -1,52 +1,32 @@
-# Treasury Agent Example
+# Treasury agent
 
-A complete example of txfence managing a DAO treasury. Demonstrates:
-- Policy configuration with spend caps, rolling window, and contract allowlist
-- Simulation against Ethereum mainnet via public RPC
-- File-based receipt storage and audit logging
-- Webhook approval for high-value transactions (dry run)
-- On-chain monitoring with checkpoint persistence
-- Policy diff before deploying a configuration change
+An agent that pays a supplier within a policy: at most 1000 USDC per payment, 2000 USDC per hour and 10,000 USDC in total. Above 100 USDC a person has to agree.
 
-## What this is not
+Run it against a local copy of Ethereum, not with real money. You need [Foundry](https://getfoundry.sh) and an endpoint for Ethereum:
 
-This example does not execute real transactions. It runs the full txfence
-pipeline in dry-run mode — every step except signing and broadcasting.
-The monitor connects to a real RPC node and scans real blocks.
+```bash
+anvil --fork-url <an Ethereum endpoint> --chain-id 1
+```
 
-## Running the example
+Build the packages once in the main folder:
 
-Prerequisites: Node.js 20+, pnpm
+```bash
+pnpm install && pnpm build
+```
 
-Install dependencies from the repo root:
-  pnpm install
+Then, in this folder, with the public test key of anvil:
 
-Run the main example:
-  cd examples/treasury-agent
-  npx tsx run.ts
+```bash
+export AGENT_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+npx tsx run.ts
+```
 
-Run the policy diff example:
-  npx tsx simulate-policy-change.ts
+This only checks. The test account has no USDC on a copy of Ethereum, so the first payment is reported as one that would fail, until you give it some. `npx tsx run.ts --execute` sends for real, to the chain in `ETHEREUM_RPC_URL`.
 
-Run the monitor (connects to Ethereum mainnet):
-  npx tsx monitor.ts
+```bash
+npx tsx simulate-policy-change.ts
+```
 
-## Enabling real execution
+shows what a stricter policy would refuse. It needs no chain.
 
-To execute real transactions, set these environment variables:
-  AGENT_PRIVATE_KEY=0x...    your agent's private key
-  ETHEREUM_RPC_URL=https://...  a dedicated RPC endpoint
-
-Then update run.ts to pass a real signer and executor to createAgent.
-See the txfence README for the full signing setup.
-
-## Policy overview
-
-The example treasury policy:
-- Chains: Ethereum mainnet only
-- Max spend per transaction: 10,000 USDC
-- Allowed contracts: Uniswap V3 Router, 1inch V5 Router
-- Simulation required: yes
-- Human approval threshold: 50,000 USDC
-- Rolling window: 100,000 USDC per hour
-- Absolute cap: 500,000 USDC total
+`data/` holds the receipts and the audit log.
