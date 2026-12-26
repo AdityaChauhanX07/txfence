@@ -10,13 +10,17 @@ The versions v0.1.0 to v0.46.0 below were steps of the development. They were ne
 
 A smaller txfence that checks what a transaction really does. This version changes the API: see [MIGRATION.md](MIGRATION.md).
 
-**Released packages:** `core`, `evm`, `audit`, `mcp` and `cli`, for Ethereum, Arbitrum, Optimism and Base. **Paused:** `solana`, `cosmos`, `react`, `monitor`, `provenance`, `verify`, `redis`, `storage-pg` and `storage-sqlite`. They have known problems and should not be used.
+**Released packages:** `core`, `evm`, `audit`, `mcp` and `cli`, for Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. **Paused:** `solana`, `cosmos`, `react`, `monitor`, `provenance`, `verify`, `redis`, `storage-pg` and `storage-sqlite`. They have known problems and should not be used.
 
 **The check**
 
 - The exact transaction that is signed is simulated with `eth_simulateV1`, and what leaves the wallet is measured, including the native coin and allowances. Before, only the description of the action was checked.
 - Limits are set per token. A token without a limit cannot be spent. Before, amounts of different tokens were compared with one limit.
 - Recipients and spenders have to be on a list. Tokens have to be listed with their address and decimals.
+- When a token contract is called, everyone who receives that token from the wallet has to be on the list, whatever the method is called. `transferAndCall` and `transferShares` got around the list before.
+- A contract call that takes money and brings back no listed token or coin needs a person. `allowPaymentsWithoutReturn` on an entry of `allowedContracts` switches this off for one contract.
+- `validateConfig` warns when contracts are allowed without `capLocks`.
+- Coin transfers are measured on networks where they write real events (EIP-7708), as Sepolia does.
 - Token transfers call the token contract. Before, they sent the amount as ETH.
 - Contract calls encode the method and its arguments. A swap needs the router call.
 - Addresses are compared without regard to upper and lower case.
@@ -28,14 +32,19 @@ A smaller txfence that checks what a transaction really does. This version chang
 - A transaction that was mined and failed is `reverted`. Before, it was reported as `success`.
 - A payment that was mined is never reported as failed because a receipt, a cap or a log entry could not be written.
 - Caps are reserved before sending, given back when nothing moved, and kept when the outcome is unknown.
+- Rules about recent behaviour count a payment from the moment its caps are reserved, not only after its block. Refused calls no longer count for `contract_call_frequency`, and cannot push payments out of the memory of an event store.
+- A payment can be sent while the one before waits for its block.
 
 **Approvals**
 
-- A decision is signed for one request and one exact transaction, expires, and counts once. Opening the link decides nothing.
+- A decision is signed for one request with its chain, sender, receiver, value, data and measured amounts, expires, and counts once. Opening the link decides nothing.
+- After an approval, and whenever the nonce was used or the last check is older than `simulationStalenessMs`, the transaction gets a new nonce and new fees and is checked again. If it would take more than the person agreed to, it is refused with `changed_since_check`. An agent can send other payments while a person decides.
 - `createApprovalServer` shows the request and takes the decision.
 
 **Use**
 
+- New chains `sepolia` and `base-sepolia`, with the native coin and the USDC test token of Circle.
+- Tested read-only on public endpoints of all six networks. A small check of them runs on GitHub, without a key.
 - `createAgent` takes one options object. `agent.submit` takes only an action.
 - No tool of the MCP server accepts a policy or an endpoint from the caller.
 - `txfence init` creates a config that passes `txfence check-policy`. Amounts are written as people say them.

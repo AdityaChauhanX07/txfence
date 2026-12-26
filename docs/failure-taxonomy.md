@@ -24,11 +24,13 @@ The agent proposes a small swap, but the calldata approves an unlimited amount. 
 
 txfence does not trust the description. It simulates the exact transaction and measures what leaves the wallet, including allowances. If that is more than declared or allowed, it is refused.
 
+What a contract on your list does with the money it receives is another matter. A call that brings nothing back needs a person, but a router can return a tiny amount and send the rest elsewhere. Allowing a contract means the agent can lose up to its limits and caps through it.
+
 ## 2. The chain changes after the check
 
 Between the check and the block, prices move and contracts change. A contract can also behave differently in a simulation.
 
-txfence simulates on the latest block, sends right after the check, and can refuse old simulations with `simulationStalenessMs`. The gap remains.
+txfence simulates on the latest block and sends right after the check. When a person was asked or the last check is older than `simulationStalenessMs`, every check runs again first. The gap remains.
 
 ## 3. A swap at a bad price
 
@@ -52,7 +54,7 @@ In txfence no answer always means no. That cannot be configured.
 
 Somebody answers the approval request instead of the person, or the agent approves itself.
 
-Decisions are signed with a shared secret for one request and one exact transaction. The agent never sees the link. Whoever has the link or the secret can approve, so keep both away from it.
+Decisions are signed with a shared secret for one request, with its receiver, data and measured amounts. The agent never sees the link. Whoever has the link or the secret can approve, so keep both away from it.
 
 ## 7. An outdated list of contracts
 
@@ -76,7 +78,7 @@ The gas limit is the estimate of the real transaction times `gasBufferMultiplier
 
 Each one is below the limit. Together they empty the wallet.
 
-Caps limit the sum, and rules can refuse or ask a person when spending gets fast or failures pile up. In memory both are forgotten after a restart.
+Caps limit the sum, and rules can refuse or ask a person when spending gets fast or failures pile up. Both count payments that are still on their way. In memory both are forgotten after a restart.
 
 ## 11. Half of a plan is carried out
 

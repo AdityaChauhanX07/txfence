@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { baseSepolia, sepolia } from 'viem/chains'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createAgent, maxSpend, token, tokenAmount } from '@txfence/core'
@@ -6,6 +8,7 @@ import type { Hex } from 'viem'
 import { AGENT, FRIEND, KEYS, eth, startTestChain, usdc } from './support/chain.js'
 import type { TestChain } from './support/chain.js'
 import { expectRejected, expectStatus } from './support/agent.js'
+import { makeFolder, txfence } from './support/programs.js'
 
 // Local copies that carry the chain id and the USDC address of each test network.
 describe.each([['sepolia', sepolia], ['base-sepolia', baseSepolia]] as const)('%s', (name, network) => {
@@ -44,6 +47,23 @@ describe.each([['sepolia', sepolia], ['base-sepolia', baseSepolia]] as const)('%
     expectStatus(await agent.submit({ kind: 'transfer', chain: name, token: tokenAmount('0.05', ETH), to: FRIEND }), 'success')
     expect(await chain.tokenBalance(USDC.address as Hex, FRIEND)).toBe(usdc('25'))
     expect(await chain.ethBalance(FRIEND) - coins).toBe(eth('0.05'))
+  })
+
+  // As the guide says it, with one recipient added.
+  it('works on the command line', async () => {
+    const folder = makeFolder()
+    await txfence(folder, ['init'])
+    const file = join(folder, 'txfence.config.ts')
+    // A name with a hyphen needs quotes where it is a key.
+    const config = readFileSync(file, 'utf8').replaceAll('ethereum:', `'${name}':`).replaceAll('ethereum', name)
+    writeFileSync(file, config.replace("// { address: '0x...'", `{ address: '${FRIEND}'`))
+
+    const before = await chain.tokenBalance(USDC.address as Hex, FRIEND)
+    const action = ['--kind', 'transfer', '--chain', name, '--token', 'USDC', '--amount', '5', '--to', FRIEND]
+    const { code, output } = await txfence(folder, ['submit', '--execute', ...action], { ETHEREUM_RPC_URL: chain.rpcUrl, AGENT_PRIVATE_KEY: KEYS[0] })
+    expect(output).toContain('5 USDC')
+    expect(code).toBe(0)
+    expect(await chain.tokenBalance(USDC.address as Hex, FRIEND) - before).toBe(usdc('5'))
   })
 
   it('refuses an endpoint of another network', async () => {

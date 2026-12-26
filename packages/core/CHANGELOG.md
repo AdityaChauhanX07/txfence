@@ -4,7 +4,10 @@
 
 - `createAgent` takes one options object and `agent.submit` only an action
 - Every transaction is simulated and measured, and checked against per-token limits, recipients and allowances
-- Approvals are signed for one exact transaction. `createApprovalServer` is new
+- Contract calls that take money and bring nothing back need approval, unless their entry has `allowPaymentsWithoutReturn`
+- Approvals are signed for one transaction and its measured amounts, and it is checked again before it is signed. `createApprovalServer` is new
+- Rules count payments that are still on their way
+- New chains `sepolia` and `base-sepolia`
 - Caps are reserved before sending and kept when the outcome is unknown
 - New results: `reverted`, `unknown`, `approval_rejected`
 - Fork simulation and `runPipeline` are removed

@@ -36,7 +36,9 @@ const policy: Policy = {
 - `humanApprovalThreshold` has one entry per token. A token without one always needs approval.
 - `allowedRecipients` lists who may receive transfers and allowances. Without it, all transfers are refused.
 - `requireSimulation: false` no longer switches the simulation off.
-- `simulationStalenessMs: 0` is not valid any more. Leave the field out to switch it off.
+- `simulationStalenessMs` no longer refuses a transaction that waited. It says when the check is repeated: after 60 seconds if you leave it out. `0` is not valid any more.
+- A contract call that takes money and brings back no listed token or coin needs approval. For contracts such as vaults, set `allowPaymentsWithoutReturn: true` on their entry in `allowedContracts`.
+- Set `capLocks` when `allowedContracts` is not empty. `validateConfig` warns about it.
 
 ### The agent
 
@@ -87,6 +89,11 @@ const agent = createAgent({
 In 0.1 the approve link decided as soon as somebody, or a link preview, opened it, and answers had no signature. `createWebhookApprovalProvider({ url, secret })` now needs a secret with at least 32 characters and a server that signs decisions. `createApprovalServer` is one. A server you wrote for 0.1 does not work with it.
 
 Without an `approvalProvider`, everything above the threshold is refused.
+
+### Rules about recent behaviour
+
+- Payments count from the moment their caps are reserved. `contract_call_frequency` counts only calls that were sent.
+- If you wrote your own `EventStore`, it needs two more methods: `remove(id)`, and `atomically(work)`, which runs one piece of work at a time. Without them the agent cannot be created. Events can have the status `pending` and must not be deleted while they do.
 
 ### Config file
 

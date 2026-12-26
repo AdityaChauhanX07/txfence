@@ -1,8 +1,8 @@
 # @txfence/evm
 
-Builds, simulates, signs and sends transactions for [txfence](https://github.com/AdityaChauhanX07/txfence) on Ethereum, Arbitrum, Optimism and Base.
+Builds, simulates, signs and sends transactions for [txfence](https://github.com/AdityaChauhanX07/txfence) on Ethereum, Arbitrum, Optimism, Base and their test networks Sepolia and Base Sepolia.
 
-> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 ```bash
 npm install @txfence/core @txfence/evm
@@ -24,7 +24,7 @@ const forTheAgent = {
 
 | Export | What it does |
 |---|---|
-| `createEvmAdapter(options?)` | The adapter for all four chains. The endpoint has to support `eth_simulateV1`. Options: a Tenderly trace as extra information, and other addresses for private relays |
+| `createEvmAdapter(options?)` | The adapter for all supported chains. The endpoint has to support `eth_simulateV1`. Options: a Tenderly trace as extra information, and other addresses for private relays |
 | `privateKeySigner(key)` | A signer from a private key. Read the key from the environment |
 | `createEvmMetadataVerifier(rpcUrls)` | Checks the pinned code and owner of contracts |
 | `getTransactionReceipt(chain, rpcUrl, hash)` | Looks up a transaction |

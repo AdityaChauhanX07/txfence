@@ -2,7 +2,7 @@
 
 The `txfence` command: check a policy, try an action against it, and send it if you want to. Part of [txfence](https://github.com/AdityaChauhanX07/txfence).
 
-> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 ```bash
 npm install @txfence/cli @txfence/core @txfence/evm @txfence/mcp

@@ -39,15 +39,16 @@ export default defineConfig({
       // { address: '0x...', chain: 'ethereum' },
     ],
 
-    // Contracts the agent may call, for example the router for swaps. bytecodeHash
-    // and ownerAddress pin what is deployed there.
+    // Contracts the agent may call, for example the router for swaps. Through each of
+    // them the agent can lose up to its limits and caps, so set capLocks as well (see
+    // the documentation). bytecodeHash and ownerAddress pin what is deployed there.
     allowedContracts: [
       // { address: '0x...', chain: 'ethereum' },
     ],
 
     // Every transaction is simulated and measured before it is signed.
     requireSimulation: true,
-    // A transaction that waited longer than this after its simulation is not sent.
+    // If the last check is older than this when the transaction is signed, it is repeated.
     simulationStalenessMs: 60_000,
     // Gas limit as a multiple of the estimate.
     gasBufferMultiplier: 1.2,

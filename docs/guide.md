@@ -37,15 +37,15 @@ const agent = createAgent({
 
 | Field | Meaning |
 |---|---|
-| `chains` | Chains the agent may use: `ethereum`, `arbitrum`, `optimism`, `base` |
+| `chains` | Chains the agent may use: `ethereum`, `arbitrum`, `optimism`, `base`, and the test networks `sepolia` and `base-sepolia` |
 | `tokens` | Every token the agent may touch, with its address and decimals. Anything else is refused. The coin that pays for gas has the address `'native'` |
 | `maxSpendPerTx` | The most one transaction may spend, per token. A token without a limit cannot be spent |
 | `humanApprovalThreshold` | Above this a person has to agree, per token. A token without a threshold always needs approval |
 | `humanApprovalTimeoutMs` | How long to wait for the person. No answer means no |
 | `allowedRecipients` | Who may receive transfers and allowances. Without it nobody can. `'any'` allows everybody |
-| `allowedContracts` | Contracts the agent may call, and that may be given an allowance |
+| `allowedContracts` | Contracts the agent may call, and that may be given an allowance. Allowing a contract means the agent can lose up to its limits and caps through it. |
 | `requireSimulation` | Kept for readability. Every transaction is simulated and measured, whatever this says |
-| `simulationStalenessMs` | A transaction whose simulation is older than this is not sent, for example after a long wait for approval |
+| `simulationStalenessMs` | How old the last check may be when the transaction is signed. An older one is repeated. 60 seconds when not set |
 | `gasBufferMultiplier` | Gas limit as a multiple of the estimate |
 | `capLockMode`, `capLocks` | [Caps over several transactions](#caps) |
 | `temporalRules` | [Rules about recent behaviour](#rules-about-recent-behaviour) |
@@ -125,7 +125,26 @@ await agent.submit({
 })
 ```
 
-For `approve`, `transfer` and `transferFrom` the arguments already say it. An allowance counts as spending: an unlimited approval is far above any limit. To approve a token, its contract has to be in `allowedContracts`, and the spender in `allowedContracts` or `allowedRecipients`. The coin sent with a call goes in `value`.
+Allowing a contract does not say where it passes the money on to, so two more rules apply:
+
+- If the contract is a token of your policy, everyone who receives that token from the wallet has to be in `allowedRecipients`. This does not depend on the name of the method. A burn is only fine if the wallet gets something back, for example when unwrapping.
+- If the call takes tokens or coins and brings back no token or coin of your policy, a person has to agree, whatever the amount. Without an `approvalProvider` it is refused.
+
+A deposit into a vault often brings back nothing that is listed. You can switch the second rule off for one contract:
+
+```ts
+import type { ContractEntry } from '@txfence/core'
+
+const vault: ContractEntry = {
+  address: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
+  chain: 'ethereum',
+  allowPaymentsWithoutReturn: true,
+}
+```
+
+Do that only for contracts that keep the money for you. **Allowing a contract means the agent can lose up to its limits and caps through it.** The second rule does not change that: a router call can return a tiny amount and send the rest elsewhere, and that is also true for a `swap`. Set [caps](#caps) when you allow contracts.
+
+For `approve`, `transfer` and `transferFrom` the arguments already say what they take. To pay somebody, use a transfer: the same payment as a contract call brings nothing back and needs a person. An allowance counts as spending: an unlimited approval is far above any limit. To approve a token, its contract has to be in `allowedContracts`, and the spender in `allowedContracts` or `allowedRecipients`. The coin sent with a call goes in `value`.
 
 **Swap.** txfence does not look for routes. Get the call from the router or an aggregator and pass it on. The router needs an allowance first.
 
@@ -234,14 +253,14 @@ const agent = createAgent({
 ```
 
 - Opening the link only shows the request. A decision needs a press of a button, so link previews approve nothing.
-- A decision is signed for one request and one exact transaction. Forged, reused and expired decisions are refused.
+- A decision is signed for one request: its chain, sender, receiver, value, data and measured amounts. Forged, reused and expired decisions are refused.
 - **Whoever has the link can decide.** Send it only to people who may approve, never to the agent, and serve it over HTTPS.
 - Run the server where the agent cannot read the secret. An agent that knows it can approve its own requests.
 - Open requests are kept in memory. If the server restarts, they time out and nothing is sent.
 
 `createMemoryApprovalProvider` keeps requests inside your own program, for tests or for your own approval screen: list them with `pending()` and answer with `decide(token, 'approved')`.
 
-A transaction is not simulated again after the approval. Set `simulationStalenessMs` so that one that waited too long is not sent.
+After the approval the transaction gets a new nonce and new fees, and every check runs again. The agent can therefore send other payments while a person decides. Chain, sender, receiver, value and data stay the same. If the transaction would now take more of any token than the person agreed to, or breaks the policy, it is refused with `changed_since_check` or the reason of that rule.
 
 ## Caps
 
@@ -299,11 +318,13 @@ const agent = createAgent({
 | Predicate | True when |
 |---|---|
 | `simulation_failure_rate` | at least `threshold` simulations failed in the window |
-| `contract_call_frequency` | a contract was called `threshold` times in the window |
+| `contract_call_frequency` | a contract was called `threshold` times in the window. Calls that were refused do not count |
 | `success_drought` | fewer than `threshold` transactions worked in the window |
 | `spend_velocity` | the spending in the window, with this transaction, reaches `maxAmount` |
 | `consecutive_failures` | the last `count` submissions all failed |
 | `approval_flood` | at least `threshold` requests for approval were refused or not answered in the window |
+
+A payment counts from the moment its caps are reserved, also while it still waits for a person or its block. It is taken out again if nothing was sent.
 
 All rules are checked. If several are true, the strictest counts: `reject`, then `require_approval`, then `flag_for_review`, which only sends a notification. Like caps, events in memory cover one process and are gone after a restart.
 
@@ -402,8 +423,56 @@ console.log(replay.summary)
 - `wrapAdapterWithCircuitBreaker` stops asking an endpoint that keeps failing.
 - `agent.health()` says how many submissions are running. `agent.shutdown(timeoutMs)` refuses new ones and waits for the rest.
 
+## Trying it on a test network
+
+Sepolia and Base Sepolia are public networks whose coins are free and worth nothing. `token('USDC', 'sepolia')` and `token('USDC', 'base-sepolia')` are the test tokens that [Circle lists](https://developers.circle.com/stablecoins/usdc-contract-addresses).
+
+```ts
+import { createAgent, token, tokenAmount } from '@txfence/core'
+import { createEvmAdapter, privateKeySigner } from '@txfence/evm'
+
+const USDC = token('USDC', 'base-sepolia')
+
+const agent = createAgent({
+  policy: {
+    chains: ['base-sepolia'],
+    tokens: [USDC],
+    maxSpendPerTx: [tokenAmount('5', USDC)],
+    humanApprovalThreshold: [tokenAmount('1', USDC)],
+    humanApprovalTimeoutMs: 300_000,
+    allowedRecipients: [{ address: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8', chain: 'base-sepolia' }],
+    allowedContracts: [],
+    requireSimulation: true,
+    gasBufferMultiplier: 1.2,
+    capLockMode: 'per-agent',
+  },
+  rpcUrls: { 'base-sepolia': 'https://sepolia.base.org' },
+  adapters: { 'base-sepolia': createEvmAdapter() },
+  signer: privateKeySigner(process.env['AGENT_PRIVATE_KEY'] as `0x${string}`),
+})
+```
+
+1. Create a new wallet for this. Do not use a key that also holds real money.
+2. Get test USDC from the [Circle faucet](https://faucet.circle.com), and test ETH for gas from a faucet for [Sepolia](https://ethereum.org/developers/docs/networks/#sepolia) or [Base Sepolia](https://docs.base.org/get-started/get-funds).
+3. Put your own second address into `allowedRecipients` and send a small amount.
+
+On the command line, run `npx txfence init` and replace every `ethereum` in the config with `sepolia`. Then set `ETHEREUM_RPC_URL` to a Sepolia endpoint and use `--chain sepolia`.
+
 ## The RPC endpoint
 
-The endpoint has to support `eth_simulateV1` with transfer tracing. This release was tested with anvil only. Without support every action is refused with `effect_not_measurable`. Try `txfence dry-run` against your endpoint first.
+The endpoint has to support `eth_simulateV1` with transfer tracing. Without support every action is refused with `effect_not_measurable`. Try `txfence dry-run` against your endpoint first.
+
+On 26 December 2026 small transfers of USDC and of the native coin were prepared and simulated on free public endpoints, from GitHub's machines. Both were measured exactly. Nothing was signed or sent.
+
+| Network | Seen to work |
+|---|---|
+| `ethereum` | `https://ethereum-rpc.publicnode.com`, `https://eth.drpc.org` |
+| `base` | `https://mainnet.base.org`, `https://base-rpc.publicnode.com`, `https://base.drpc.org` |
+| `optimism` | `https://mainnet.optimism.io`, `https://optimism-rpc.publicnode.com` |
+| `arbitrum` | `https://arb1.arbitrum.io/rpc`, `https://arbitrum-one-rpc.publicnode.com`, `https://arbitrum.drpc.org` |
+| `sepolia` | `https://ethereum-sepolia-rpc.publicnode.com`, `https://sepolia.drpc.org` |
+| `base-sepolia` | `https://sepolia.base.org`, `https://base-sepolia-rpc.publicnode.com`, `https://base-sepolia.drpc.org` |
+
+This can change any day, and free endpoints refuse requests when they get many. The public endpoints of Tenderly and `eth.llamarpc.com` refused every request, so it is not known whether they work. [Later runs of this check](https://github.com/AdityaChauhanX07/txfence/actions/workflows/endpoints.yml) show their own table.
 
 `createEvmAdapter({ tenderly: { … } })` can add a Tenderly trace to each simulation. It is only extra information and decides nothing.

@@ -2,7 +2,7 @@
   "name": "@txfence/evm",
   "version": "0.2.0",
   "license": "MIT",
-  "description": "Builds, simulates, signs and sends transactions for txfence on Ethereum, Arbitrum, Optimism and Base.",
+  "description": "Builds, simulates, signs and sends transactions for txfence on Ethereum, Arbitrum, Optimism, Base, Sepolia and Base Sepolia.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

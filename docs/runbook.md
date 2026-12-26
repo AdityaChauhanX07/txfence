@@ -17,7 +17,7 @@ Before you widen a policy, ask why the agent wanted this. A refusal is often the
 | `token_not_listed` | The token is not in `tokens` for this chain | Add it with its address and decimals |
 | `token_decimals_mismatch` | The action has other decimals than the policy | Use the decimals of the policy |
 | `contract_not_allowed` | The contract is not in `allowedContracts` | Check the contract, then add it |
-| `recipient_not_allowed` | The recipient, or the spender of an allowance, is not on a list | Add recipients to `allowedRecipients`, spenders there or to `allowedContracts` |
+| `recipient_not_allowed` | The recipient, somebody a token contract sends to, or the spender of an allowance is not on a list | Add recipients to `allowedRecipients`, spenders there or to `allowedContracts` |
 | `no_spend_limit` | The token has no entry in `maxSpendPerTx` | Add a limit |
 | `spend_exceeds_cap` | More than the limit per transaction | Spend less or raise `maxSpendPerTx` |
 | `slippage_not_declared` | A swap without `maxSlippage` | Declare it in basis points |
@@ -34,7 +34,8 @@ Before you widen a policy, ask why the agent wanted this. A refusal is often the
 | `unlisted_asset_moved` | It would move or approve an asset that is not in the policy | Do not send it, unless you know the asset |
 | `nothing_moved` | A transfer that takes nothing from the wallet | Check the token's address |
 | `swap_output_missing` | A swap that brings nothing of the wanted token | Check the router call, above all its recipient |
-| `effect_not_measurable` | The effect could not be determined | Read the message. The endpoint may lack `eth_simulateV1`, or a token address or its decimals are wrong |
+| `effect_not_measurable` | The effect could not be determined | Read the message. The endpoint may lack `eth_simulateV1`, or cannot simulate a payment while the one before waits for its block, or a token address or its decimals are wrong |
+| `changed_since_check` | Checked again before signing, it would take more than before or than the person agreed to | Look at what changed, then submit it again |
 | `transaction_mismatch` | The built transaction is not the action | Report it as a bug |
 | `simulation_required_but_failed` | The simulation failed | See [below](#the-simulation-failed) |
 | `gas_buffer_insufficient` | The gas limit is too close to the estimate | Report it as a bug, unless you wrote your own adapter |
@@ -55,16 +56,16 @@ Before you widen a policy, ask why the agent wanted this. A refusal is often the
 |---|---|---|
 | `cap_lock_unavailable` | The cap is used up or reserved | Wait for the window to move on. Reservations of `unknown` transactions stay until the process ends |
 | `temporal_rule_triggered` | A rule about recent behaviour refused | Look at the last entries of the audit log |
-| `approval_provider_missing` | It needs approval, but nobody can be asked | Configure an `approvalProvider` or lower the amount |
+| `approval_provider_missing` | It needs approval, but nobody can be asked. The message says why: the amount, a rule, or a call that brings nothing back | Configure an `approvalProvider` or lower the amount. For a contract that keeps the money for you, see [contract calls](guide.md#actions) |
 
 ## The simulation failed
 
 `status: 'simulation_failed'`. Nothing was sent. `result.simulation.failure.kind` says why:
 
 - `reverted`: the transaction would fail on chain. The usual causes are too little balance, a missing allowance for the router, and an expired router call.
-- `rpc_error`: the endpoint did not answer or refused. Check the address and its limits.
+- `rpc_error`: the endpoint did not answer or refused. Check the address and its limits. Free public endpoints often answer only a few requests per second.
 
-`status: 'simulation_stale'`: the simulation was older than `simulationStalenessMs` when it was time to sign, often because the approval took long. Submit again.
+`status: 'simulation_stale'`: even a repeated check was older than `simulationStalenessMs` when it was time to sign. The endpoint is slow, or the value is too low.
 
 ## Approval
 
@@ -78,7 +79,7 @@ Before you widen a policy, ask why the agent wanted this. A refusal is often the
 | Code | Meaning | What to do |
 |---|---|---|
 | `signing_failed` | The signer refused, or its answer was not the checked transaction | Check the key and the signer |
-| `nonce_changed` | Another transaction of this wallet came first | Submit again |
+| `nonce_changed` | Several tries were not enough, because something else keeps using this wallet, or the endpoint does not know the payment before this one | Submit again a little later. Give each agent its own wallet |
 | `approval_failed` | The approval could not be requested | Check the address and the secret of the approval server |
 | `unexpected_error` | Something else failed before sending | Read the message |
 

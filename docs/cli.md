@@ -14,6 +14,8 @@ The private key and the endpoint come from the environment, never from the file:
 | `AGENT_PRIVATE_KEY` | Key of the agent's wallet. Not needed for `check-policy` |
 | `ETHEREUM_RPC_URL` | Endpoint that supports `eth_simulateV1`. Without it `http://127.0.0.1:8545` is used |
 
+The config is for Ethereum. The guide says how to change it to [a test network](guide.md#trying-it-on-a-test-network), where coins are worth nothing.
+
 ## Commands
 
 | Command | What it does | Sends? |

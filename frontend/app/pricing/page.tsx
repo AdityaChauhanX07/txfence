@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 const openSourceFeatures = [
-  "Ethereum, Arbitrum, Optimism and Base",
+  "Ethereum, Arbitrum, Optimism and Base, and two test networks",
   "Limits per token, recipients and contracts",
   "Every transaction simulated and measured",
   "Signed approvals by a person",

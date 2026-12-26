@@ -1,6 +1,6 @@
 # txfence documentation
 
-> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 txfence checks what a transaction really does before an autonomous agent sends it. You write a policy: which tokens, how much per transaction, to whom, and when a person has to agree. txfence simulates the exact transaction, measures what would leave the wallet, and refuses everything the policy does not allow. If something is missing, unknown or cannot be checked, the answer is no.
 

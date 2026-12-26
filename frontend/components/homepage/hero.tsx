@@ -252,8 +252,8 @@ export function Hero() {
               marginBottom: "1.25rem",
             }}
           >
-            Beta. Not audited. Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a
-            wallet that holds only what you can afford to lose.
+            Beta. Not audited. Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and
+            the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
           </p>
 
           {/* Actions row */}

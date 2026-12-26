@@ -2,7 +2,7 @@
 
 An MCP server that lets an assistant propose transactions within the policy you wrote for [txfence](https://github.com/AdityaChauhanX07/txfence). It also loads `txfence.config.ts`.
 
-> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 ```bash
 npm install @txfence/mcp @txfence/core @txfence/evm @txfence/cli

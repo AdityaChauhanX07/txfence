@@ -18,14 +18,14 @@
 
 ---
 
-> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 You write down what an agent may do: which tokens, how much per transaction, to whom, and when a person has to agree. For every action txfence then
 
 1. checks the action against this policy,
 2. builds the exact transaction and simulates it on the current state of the chain,
-3. measures what would leave the wallet, including new allowances, and compares that with the policy and with what the agent said,
-4. asks a person if the amount is above your threshold,
+3. measures what would leave the wallet, who gets it and which allowances are given, and compares that with the policy and with what the agent said,
+4. asks a person if the amount is above your threshold, or if a contract takes money and gives nothing back,
 5. signs and sends that same transaction, and reports what happened to it.
 
 If something is missing, unknown or cannot be checked, the answer is no.
@@ -108,7 +108,7 @@ The first transfer goes through. The others are refused, and each message says w
   this needs human approval (0.2 ETH is more than the approval threshold of 0.1 ETH), but no approvalProvider is configured
 ```
 
-The [guide](docs/guide.md) explains tokens, swaps, contract calls, approvals, caps over time and every possible result.
+The [guide](docs/guide.md) explains tokens, swaps, contract calls, approvals, caps over time and every possible result. It also shows how to [try txfence on a test network](docs/guide.md#trying-it-on-a-test-network), where coins are free and worth nothing.
 
 ## Command line
 
@@ -146,7 +146,7 @@ npx txfence check-policy --kind transfer --chain ethereum --token USDC --amount 
 - **The chain can change between the check and the send.** The simulation shows what the transaction would do at that moment. A contract can behave differently a few seconds later.
 - **Caps and rules kept in memory only cover one running process.** They are forgotten when it stops, and a second process does not see them.
 - **A leaked key.** Whoever has the private key can sign without txfence.
-- **A contract you allow.** It gets exactly what you let the agent give it. txfence does not judge whether the contract is honest.
+- **A contract you allow.** Allowing a contract means the agent can lose up to its limits and caps through it. A call that takes money and brings nothing back needs a person. That does not stop everything: a router call can return a tiny amount and send the rest elsewhere, and that is also true for a `swap`. Set [caps](docs/guide.md#caps) when you allow contracts.
 - **A bad price.** txfence checks that a swap declares its slippage and that some of the wanted token arrives. The minimum amount has to be inside the router call.
 - **Losses other than tokens and coins leaving the wallet**, for example positions inside a protocol. Fees for gas are not counted either.
 - **Your RPC endpoint.** txfence believes what it answers.
@@ -158,7 +158,7 @@ The [security model](docs/security-model.md) has the details.
 | Package | What it does |
 |---|---|
 | [`@txfence/core`](packages/core) | Policy, checks, approvals, caps, results |
-| [`@txfence/evm`](packages/evm) | Builds, simulates, signs and sends on Ethereum, Arbitrum, Optimism and Base |
+| [`@txfence/evm`](packages/evm) | Builds, simulates, signs and sends on the chains above |
 | [`@txfence/audit`](packages/audit) | A log of every decision |
 | [`@txfence/mcp`](packages/mcp) | MCP server and config file |
 | [`@txfence/cli`](packages/cli) | The `txfence` command |

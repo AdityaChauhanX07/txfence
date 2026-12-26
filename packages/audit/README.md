@@ -2,7 +2,7 @@
 
 A log of every decision an agent of [txfence](https://github.com/AdityaChauhanX07/txfence) makes: what was refused and why, what was approved, what was sent and how it ended.
 
-> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 ```bash
 npm install @txfence/audit @txfence/core

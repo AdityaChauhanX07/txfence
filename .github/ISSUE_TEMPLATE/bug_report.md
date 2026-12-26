@@ -21,4 +21,4 @@ labels: bug
 - txfence version:
 - Node version:
 - OS:
-- Chain (ethereum / arbitrum / optimism / base):
+- Chain (ethereum / arbitrum / optimism / base / sepolia / base-sepolia):
