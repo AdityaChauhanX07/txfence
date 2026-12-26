@@ -13,12 +13,12 @@ const FAILURE_MODES = [
   { mode: "wrong chain",                        protection: "prevented", detail: "the chain is checked before every transaction." },
   { mode: "two agents, one budget",             protection: "reduced",   detail: "caps are reserved before sending. in memory they cover one running process." },
   { mode: "many small transactions",            protection: "reduced",   detail: "caps and rules limit the sum, until the process restarts." },
-  { mode: "chain changes after the check",      protection: "reduced",   detail: "old simulations are refused. a gap of seconds always remains." },
+  { mode: "chain changes after the check",      protection: "reduced",   detail: "an old check is repeated before sending. a gap of seconds always remains." },
   { mode: "contract was upgraded",              protection: "reduced",   detail: "code and owner can be pinned. the code behind a proxy is not covered." },
   { mode: "paying twice after a lost answer",   protection: "reduced",   detail: "an uncertain result is called unknown and keeps the budget reserved." },
   { mode: "swap at a bad price",                protection: "reduced",   detail: "the minimum amount has to be inside the router call. txfence does not check it." },
   { mode: "leaked private key",                 protection: "not covered", detail: "whoever has the key can sign without txfence." },
-  { mode: "malicious contract you allowed",     protection: "not covered", detail: "it gets what you let the agent give it." },
+  { mode: "malicious contract you allowed",     protection: "not covered", detail: "allowing a contract means the agent can lose up to its limits and caps through it." },
 ] satisfies Array<{ mode: string; protection: "prevented" | "reduced" | "not covered"; detail: string }>;
 
 // ─── FailureGrid ──────────────────────────────────────────────────────────────

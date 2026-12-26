@@ -14,12 +14,12 @@ const STAGES = [
   {
     name: "simulation",
     detail: "what the exact transaction would really do.",
-    note: "tokens and coins that leave the wallet · new allowances · refused if it differs",
+    note: "tokens and coins that leave the wallet · who gets them · new allowances · refused if it differs",
     optional: false,
   },
   {
     name: "human approval",
-    detail: "above your threshold. no answer means no.",
+    detail: "above your threshold, or when a contract gives nothing back. no answer means no.",
     note: "signed for one transaction · opening the link decides nothing",
     optional: true,
   },
