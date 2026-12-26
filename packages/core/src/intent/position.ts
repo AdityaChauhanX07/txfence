@@ -1,31 +1,23 @@
 import type { Action } from '../types/action.js'
 import type {
-  Intent,
   IntentStep,
   PositionChange,
   StepPositionSnapshot,
   IntentPositionAnalysis,
 } from './types.js'
-import type { ChainId } from '../types/policy.js'
+import type { Policy } from '../types/policy.js'
+import { getDeclaredSpends } from '../engine/spends.js'
 
-export function getActionPositionChanges(action: Action): PositionChange[] {
-  switch (action.kind) {
-    case 'transfer':
-      return [{ token: action.token.token, amount: -action.token.amount, chain: action.chain }]
-
-    case 'swap':
-      // Swap inflow (received token) is unknown at evaluation time.
-      // Position analysis tracks outflows only for swap actions.
-      // Post-execution analysis can be extended to include actual received amounts.
-      return [{ token: action.from.token, amount: -action.from.amount, chain: action.chain }]
-
-    case 'contract_call':
-      // Contract calls without a value field have unknown position changes.
-      // The call may transfer tokens internally but we cannot know without execution.
-      return action.value !== undefined
-        ? [{ token: action.value.token, amount: -action.value.amount, chain: action.chain }]
-        : []
-  }
+// What the action declares to take from the wallet. Every step is stopped if the
+// simulation measures more than this. With a policy, the amounts inside approve and
+// transfer calls are included.
+export function getActionPositionChanges(action: Action, policy?: Policy): PositionChange[] {
+  const spends = policy !== undefined
+    ? getDeclaredSpends(action, policy)
+    : action.kind === 'transfer' ? [action.token]
+    : action.kind === 'swap' ? [action.from]
+    : [...(action.value !== undefined ? [action.value] : []), ...(action.spend ?? [])]
+  return spends.map(s => ({ token: s.token, amount: -s.amount, chain: action.chain }))
 }
 
 export function mergePositionChanges(
@@ -48,10 +40,10 @@ export function mergePositionChanges(
   return [...merged.values()]
 }
 
-export function isSingleTokenIntent(steps: IntentStep[]): boolean {
+export function isSingleTokenIntent(steps: IntentStep[], policy?: Policy): boolean {
   const tokens = new Set<string>()
   for (const step of steps) {
-    const changes = getActionPositionChanges(step.action)
+    const changes = getActionPositionChanges(step.action, policy)
     for (const change of changes) {
       if (change.amount < 0n) {
         tokens.add(`${change.token}:${change.chain}`)
@@ -61,11 +53,11 @@ export function isSingleTokenIntent(steps: IntentStep[]): boolean {
   return tokens.size <= 1
 }
 
-export function getDominantToken(steps: IntentStep[]): string | undefined {
+export function getDominantToken(steps: IntentStep[], policy?: Policy): string | undefined {
   const tokens = new Set<string>()
   const tokenNames = new Set<string>()
   for (const step of steps) {
-    const changes = getActionPositionChanges(step.action)
+    const changes = getActionPositionChanges(step.action, policy)
     for (const change of changes) {
       if (change.amount < 0n) {
         tokens.add(`${change.token}:${change.chain}`)
@@ -80,6 +72,7 @@ export function getDominantToken(steps: IntentStep[]): string | undefined {
 export function analyzeIntentPosition(
   steps: IntentStep[],
   executionPlan: string[],
+  policy?: Policy,
 ): IntentPositionAnalysis {
   const stepMap = new Map(steps.map(s => [s.id, s]))
   const snapshots: StepPositionSnapshot[] = []
@@ -91,7 +84,7 @@ export function analyzeIntentPosition(
     const step = stepMap.get(stepId)
     if (step === undefined) continue
 
-    const changes = getActionPositionChanges(step.action)
+    const changes = getActionPositionChanges(step.action, policy)
     cumulativePosition = mergePositionChanges(cumulativePosition, changes)
 
     const stepOutflow = changes
@@ -114,8 +107,8 @@ export function analyzeIntentPosition(
   }
 
   const netChange = cumulativePosition.filter(c => c.amount !== 0n)
-  const singleToken = isSingleTokenIntent(steps)
-  const dominantToken = getDominantToken(steps)
+  const singleToken = isSingleTokenIntent(steps, policy)
+  const dominantToken = getDominantToken(steps, policy)
 
   return {
     steps: snapshots,

@@ -1,207 +1,232 @@
-import { describe, it, expect, vi } from 'vitest'
-import type { Policy } from '../types/policy.js'
-import type { SwapAction } from '../types/action.js'
-import type { SimulationResult } from '../types/simulation.js'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  failedSimulation, FRIEND, HASH, makeAdapter, makeCall, makeEffects, makeOptions, makePolicy, makeSimulation, makeSwap,
+  makeTransaction, makeTransfer, OWNER, STRANGER, USDC, usdc,
+} from '../testing/fixtures.js'
+import type { ExecutionResult } from '../types/receipt.js'
+import { createMemoryCapLockProvider } from '../caps/memory.js'
+import { createMemoryReceiptStore } from '../storage/memory.js'
+import { createMemoryApprovalProvider } from '../approval/memory.js'
+import { NonceChangedError } from './adapter.js'
 import type { ChainAdapter } from './adapter.js'
 import { runPipeline } from './pipeline.js'
 
-// ── fixtures ─────────────────────────────────────────────────────────────────
+const reasonOf = (result: ExecutionResult) =>
+  result.status === 'policy_rejected' ? result.evaluation.rejectionReason : result.status
 
-const basePolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 500n, decimals: 6 },
-  allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
-
-const baseSwap: SwapAction = {
-  kind: 'swap',
-  chain: 'ethereum',
-  from: { token: 'USDC', amount: 100n, decimals: 6 },
-  to: 'ETH',
-  via: '0xUNISWAP',
-  maxSlippage: 50,
-}
-
-const passingSim: SimulationResult = {
-  success: true,
-  wouldRevert: false,
-  chain: 'ethereum',
-  simulatedAtBlock: 1000,
-  gasEstimate: 100000n,
-  gasBufferApplied: 1.3,
-  coverageLevel: 'basic',
-  caveats: ['state_may_diverge'],
-  provider: 'eth_call',
-}
-
-const failingSimulation: SimulationResult = {
-  success: false,
-  wouldRevert: false,
-  chain: 'ethereum',
-  simulatedAtBlock: 0,
-  gasEstimate: 0n,
-  gasBufferApplied: 0,
-  coverageLevel: 'none',
-  caveats: ['state_may_diverge'],
-  provider: 'eth_call',
-}
-
-function mockAdapter(result: SimulationResult): ChainAdapter {
-  return { simulate: vi.fn().mockResolvedValue(result) }
-}
-
-const emptyAdapters = {}
-const rpcUrls = { ethereum: 'https://example.com' }
+const submit = (action = makeSwap(), overrides: Parameters<typeof makeOptions>[0] = {}) =>
+  runPipeline(action, makeOptions(overrides))
 
 // ── policy rejection before simulation ───────────────────────────────────────
 
-describe('runPipeline — policy rejection before simulation', () => {
-  it('returns policy_rejected when chain is not in policy chains', async () => {
-    const action: SwapAction = { ...baseSwap, chain: 'solana' }
-    const result = await runPipeline(action, basePolicy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('policy_rejected')
-    if (result.status === 'policy_rejected') {
-      expect(result.evaluation.passed).toBe(false)
-    }
-  })
-
-  it('returns policy_rejected when contract is not on allowlist', async () => {
-    const action: SwapAction = { ...baseSwap, via: '0xUNKNOWN' }
-    const result = await runPipeline(action, basePolicy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('policy_rejected')
-  })
-
-  it('returns policy_rejected when spend exceeds cap', async () => {
-    const action: SwapAction = {
-      ...baseSwap,
-      from: { token: 'USDC', amount: 600n, decimals: 6 },
-    }
-    const result = await runPipeline(action, basePolicy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('policy_rejected')
-  })
-
-  it('returns policy_rejected when slippage is not declared', async () => {
-    const action: SwapAction = { ...baseSwap, maxSlippage: 0 }
-    const result = await runPipeline(action, basePolicy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('policy_rejected')
+describe('runPipeline: policy rejection before simulation', () => {
+  it.each([
+    ['chain is not in policy chains', makeSwap(undefined, { chain: 'optimism' }), 'chain_not_allowed'],
+    ['contract is not on allowlist', makeSwap(undefined, { via: STRANGER }), 'contract_not_allowed'],
+    ['spend exceeds cap', makeSwap(usdc(600n)), 'spend_exceeds_cap'],
+    ['slippage is not declared', makeSwap(undefined, { maxSlippage: 0 }), 'slippage_not_declared'],
+  ])('returns policy_rejected when %s', async (_name, action, reason) => {
+    const adapter = makeAdapter()
+    const result = await submit(action, { adapters: { ethereum: adapter } })
+    expect(reasonOf(result)).toBe(reason)
+    expect(adapter.prepare).not.toHaveBeenCalled()
   })
 })
 
 // ── simulation ────────────────────────────────────────────────────────────────
 
-describe('runPipeline — simulation', () => {
+describe('runPipeline: simulation', () => {
   it('returns simulation_failed when adapter returns a failing simulation', async () => {
-    const policy: Policy = { ...basePolicy, requireSimulation: true }
-    const adapters = { ethereum: mockAdapter(failingSimulation) }
-    const result = await runPipeline(baseSwap, policy, adapters, rpcUrls)
-    expect(result.status).toBe('simulation_failed')
+    const adapter = makeAdapter({ simulate: async () => failedSimulation(makeSwap()) })
+    expect((await submit(makeSwap(), { adapters: { ethereum: adapter } })).status).toBe('simulation_failed')
+    expect(adapter.sign).not.toHaveBeenCalled()
+  })
+
+  it('returns simulation_failed when the transaction cannot be prepared or the adapter throws', async () => {
+    const failing = [
+      makeAdapter({ prepare: async () => ({ ok: false, failure: { kind: 'reverted', message: 'no' } }) }),
+      makeAdapter({ prepare: () => Promise.reject(new Error('connection refused')) }),
+      makeAdapter({ simulate: () => Promise.reject(new Error('connection refused')) }),
+    ]
+    for (const adapter of failing) {
+      expect((await submit(makeSwap(), { adapters: { ethereum: adapter } })).status).toBe('simulation_failed')
+      expect(adapter.sign).not.toHaveBeenCalled()
+    }
   })
 
   it('returns policy_rejected when no adapter is configured for the chain', async () => {
-    const policy: Policy = { ...basePolicy, requireSimulation: true }
-    const result = await runPipeline(baseSwap, policy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('policy_rejected')
+    expect((await submit(makeSwap(), { adapters: {} })).status).toBe('policy_rejected')
   })
 
-  it('proceeds past simulation when adapter returns a passing simulation', async () => {
-    const policy: Policy = { ...basePolicy, requireSimulation: true }
-    const adapters = { ethereum: mockAdapter(passingSim) }
-    const result = await runPipeline(baseSwap, policy, adapters, rpcUrls)
-    expect(result.status).not.toBe('policy_rejected')
-    expect(result.status).not.toBe('simulation_failed')
+  it('sends when adapter returns a passing simulation', async () => {
+    expect((await submit()).status).toBe('success')
   })
 
-  it('calls the adapter with the correct chain and rpcUrl', async () => {
-    const policy: Policy = { ...basePolicy, requireSimulation: true }
-    const adapter = mockAdapter(passingSim)
-    const adapters = { ethereum: adapter }
-    await runPipeline(baseSwap, policy, adapters, rpcUrls)
-    expect(adapter.simulate).toHaveBeenCalledWith(baseSwap, 'ethereum', 'https://example.com')
+  it('simulates, signs and sends the same transaction with the correct rpcUrl', async () => {
+    const adapter = makeAdapter()
+    await submit(makeSwap(), { adapters: { ethereum: adapter } })
+    const tx = makeTransaction(makeSwap())
+    expect(adapter.simulate).toHaveBeenCalledWith(tx, expect.objectContaining({ rpcUrl: 'http://mock', from: OWNER }))
+    expect(adapter.sign.mock.calls[0]![0]).toEqual(adapter.simulate.mock.calls[0]![0])
+    expect(adapter.send).toHaveBeenCalledWith({ raw: '0x02', hash: HASH }, { chain: 'ethereum', rpcUrl: 'http://mock', mevProtection: 'none' })
+  })
+})
+
+// ── the measured effect ──────────────────────────────────────────────────────
+
+describe('runPipeline: the measured effect decides', () => {
+  const withEffects = (action = makeSwap(), effects: object) => makeAdapter({
+    simulate: async () => makeSimulation(action, { effects: { ...makeEffects(action), ...effects } }),
+  })
+
+  it.each([
+    ['takes more than declared', { balanceChanges: [{ token: USDC, change: -101n }, { token: 'native', change: 1n }] }, 'undeclared_spend'],
+    ['takes another token', { balanceChanges: [{ token: USDC, change: -100n }, { token: 'native', change: -1n }] }, 'undeclared_spend'],
+    ['gives nothing back', { balanceChanges: [{ token: USDC, change: -100n }] }, 'swap_output_missing'],
+    ['gives an allowance to a stranger', { allowances: [{ token: USDC, spender: STRANGER, amount: 1n }] }, 'recipient_not_allowed'],
+    ['moves an unknown asset', { ownerEvents: [{ contract: STRANGER, kind: 'transfer', shape: 'fungible' }] }, 'unlisted_asset_moved'],
+    ['approves everything in a collection', { ownerEvents: [{ contract: STRANGER, kind: 'approval_for_all', shape: 'nft' }] }, 'unlisted_asset_moved'],
+    ['emits events that cannot be read', { ownerEvents: [{ contract: USDC, kind: 'transfer', shape: 'unreadable' }] }, 'effect_not_measurable'],
+  ])('refuses a swap that %s', async (_name, effects, reason) => {
+    const adapter = withEffects(makeSwap(), effects)
+    expect(reasonOf(await submit(makeSwap(), { adapters: { ethereum: adapter } }))).toBe(reason)
+    expect(adapter.sign).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the effect is missing, also when requireSimulation is false', async () => {
+    const { effects: _, ...unmeasured } = makeSimulation(makeSwap())
+    for (const requireSimulation of [true, false]) {
+      const adapter = makeAdapter({ simulate: async () => unmeasured })
+      const result = await submit(makeSwap(), { adapters: { ethereum: adapter }, policy: makePolicy({ requireSimulation }) })
+      expect(reasonOf(result)).toBe('effect_not_measurable')
+      expect(adapter.sign).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses a transaction that is not what the action asked for', async () => {
+    const adapter = makeAdapter({
+      prepare: async () => ({ ok: true, transaction: { ...makeTransaction(makeTransfer()), value: 5n } }),
+      simulate: async () => makeSimulation(makeTransfer()),
+    })
+    expect(reasonOf(await submit(makeTransfer() as never, { adapters: { ethereum: adapter } }))).toBe('transaction_mismatch')
   })
 })
 
 // ── human approval threshold ──────────────────────────────────────────────────
 
-describe('runPipeline — human approval threshold', () => {
-  it('returns approval_timeout when spend exceeds humanApprovalThreshold', async () => {
-    const policy: Policy = {
-      ...basePolicy,
-      maxSpendPerTx: { token: 'USDC', amount: 50000n, decimals: 6 },
-      allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-    }
-    const action: SwapAction = {
-      ...baseSwap,
-      from: { token: 'USDC', amount: 20000n, decimals: 6 },
-    }
-    const result = await runPipeline(action, policy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('approval_timeout')
+describe('runPipeline: human approval threshold', () => {
+  const policy = makePolicy({ maxSpendPerTx: [usdc(50_000n)], humanApprovalTimeoutMs: 1000 })
+
+  it('refuses when spend exceeds humanApprovalThreshold and nobody can be asked', async () => {
+    expect(reasonOf(await submit(makeSwap(usdc(20_000n)), { policy }))).toBe('approval_provider_missing')
+  })
+
+  it('asks for every token without a threshold', async () => {
+    const result = await submit(makeSwap(usdc(1n)), { policy: makePolicy({ humanApprovalThreshold: [] }) })
+    expect(reasonOf(result)).toBe('approval_provider_missing')
   })
 })
 
-// ── ExecutionFailureReason ────────────────────────────────────────────────────
+// ── outcomes ─────────────────────────────────────────────────────────────────
 
-describe('runPipeline — ExecutionFailureReason', () => {
-  it('returns no_executor when no executor is configured', async () => {
-    const result = await runPipeline(baseSwap, basePolicy, emptyAdapters, rpcUrls)
-    expect(result.status).toBe('execution_failed')
-    if (result.status === 'execution_failed') {
-      expect(result.reason.code).toBe('no_executor')
-    }
+describe('runPipeline: nothing is reported as failed after it was sent', () => {
+  const cap = { capId: 'daily', absoluteCap: { token: 'USDC', maxAmount: 1000n } }
+  const run = async (adapter: ReturnType<typeof makeAdapter>, overrides: Parameters<typeof makeOptions>[0] = {}) => {
+    const capLockProvider = createMemoryCapLockProvider([cap])
+    const result = await submit(makeSwap(), {
+      adapters: { ethereum: adapter }, policy: makePolicy({ capLocks: [cap] }), capLockProvider, ...overrides,
+    })
+    return { result, remaining: (await capLockProvider.inspect('daily')).absoluteCap?.remaining }
+  }
+
+  it('returns execution_failed and frees the cap when signing fails', async () => {
+    const { result, remaining } = await run(makeAdapter({ sign: () => Promise.reject(new Error('network timeout')) }))
+    expect(result).toMatchObject({ status: 'execution_failed', reason: { code: 'signing_failed', message: expect.stringContaining('network timeout') } })
+    expect(remaining).toBe(1000n)
   })
 
-  it('returns executor_threw when executor throws', async () => {
-    const throwingExecutor = async (): Promise<never> => {
-      throw new Error('network timeout')
-    }
-    const result = await runPipeline(baseSwap, basePolicy, emptyAdapters, rpcUrls, throwingExecutor)
-    expect(result.status).toBe('execution_failed')
-    if (result.status === 'execution_failed') {
-      expect(result.reason.code).toBe('executor_threw')
-      if (result.reason.code === 'executor_threw') {
-        expect(result.reason.message).toContain('network timeout')
-        expect(result.reason.cause).toBeInstanceOf(Error)
-      }
-    }
+  it('returns nonce_changed when the wallet sent something else', async () => {
+    const { result, remaining } = await run(makeAdapter({ sign: () => Promise.reject(new NonceChangedError()) }))
+    expect(result).toMatchObject({ status: 'execution_failed', reason: { code: 'nonce_changed' } })
+    expect(remaining).toBe(1000n)
+  })
+
+  it.each<[string, Partial<ChainAdapter>]>([
+    ['send_failed', { send: () => Promise.reject(new Error('busy')) }],
+    ['not_confirmed', { confirm: () => Promise.reject(new Error('timeout')) }],
+  ])('returns unknown with %s and keeps the cap', async (code, overrides) => {
+    const { result, remaining } = await run(makeAdapter(overrides))
+    expect(result).toMatchObject({ status: 'unknown', txHash: HASH, reason: { code }, heldCapLocks: [{ capId: 'daily' }] })
+    expect(remaining).toBe(900n)
+  })
+
+  it('returns reverted and frees the cap', async () => {
+    const { result, remaining } = await run(makeAdapter({
+      confirm: async () => ({ status: 'reverted', blockNumber: 5, gasUsed: 1n }),
+    }))
+    expect(result).toMatchObject({ status: 'reverted', txHash: HASH, blockNumber: 5 })
+    expect(remaining).toBe(1000n)
+  })
+
+  it('returns unknown when the receipt or the audit log cannot be saved', async () => {
+    const receiptStore = { ...createMemoryReceiptStore(), save: () => Promise.reject(new Error('disk full')) }
+    expect((await run(makeAdapter(), { receiptStore })).result).toMatchObject({ status: 'unknown', reason: { code: 'receipt_not_saved' } })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const auditLog = { record: () => Promise.reject(new Error('disk full')) }
+    expect((await run(makeAdapter(), { auditLog })).result).toMatchObject({ status: 'unknown', reason: { code: 'not_logged' } })
+    error.mockRestore()
+  })
+
+  it('is not affected by a notification that fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { result } = await run(makeAdapter(), { notificationProvider: { notify: () => { throw new Error('offline') } } })
+    await vi.waitFor(() => expect(error).toHaveBeenCalled())
+    expect(result.status).toBe('success')
+    error.mockRestore()
+  })
+
+  it('counts an allowance against the cap', async () => {
+    const adapter = makeAdapter()
+    const capLockProvider = createMemoryCapLockProvider([cap])
+    const policy = makePolicy({
+      capLocks: [cap], allowedContracts: [{ address: USDC, chain: 'ethereum' }],
+    })
+    await runPipeline(makeCall({ contract: USDC, method: 'approve(address,uint256)', args: [FRIEND, 300n] }), makeOptions({
+      policy, capLockProvider, adapters: { ethereum: adapter },
+    }))
+    expect((await capLockProvider.inspect('daily')).absoluteCap?.remaining).toBe(700n)
   })
 })
 
 // ── simulation staleness ──────────────────────────────────────────────────────
 
-describe('runPipeline — simulation staleness', () => {
+describe('runPipeline: simulation staleness', () => {
+  const approveAfter = async (ms: number, simulationStalenessMs: number | undefined) => {
+    const approvalProvider = createMemoryApprovalProvider()
+    const pending = submit(makeSwap(), {
+      approvalProvider,
+      policy: makePolicy({
+        humanApprovalThreshold: [usdc(1n)],
+        ...(simulationStalenessMs !== undefined ? { simulationStalenessMs } : {}),
+      }),
+    })
+    await vi.waitFor(() => expect(approvalProvider.pending()).toHaveLength(1))
+    await new Promise(resolve => setTimeout(resolve, ms))
+    approvalProvider.decide(approvalProvider.pending()[0]!.token, 'approved')
+    return pending
+  }
+
   it('returns simulation_stale when staleness exceeds threshold', async () => {
-    const stalePolicy: Policy = {
-      ...basePolicy,
-      requireSimulation: true,
-      simulationStalenessMs: 0,
-    }
-    const adapter = mockAdapter(passingSim)
-    const result = await runPipeline(baseSwap, stalePolicy, { ethereum: adapter }, rpcUrls)
+    const result = await approveAfter(30, 20)
     expect(result.status).toBe('simulation_stale')
-    if (result.status === 'simulation_stale') {
-      expect(result.stalenessMs).toBeGreaterThanOrEqual(0)
-      expect(result.simulation).toBeDefined()
-    }
+    if (result.status === 'simulation_stale') expect(result.stalenessMs).toBeGreaterThanOrEqual(20)
   })
 
   it('does not return simulation_stale when within threshold', async () => {
-    const freshPolicy: Policy = {
-      ...basePolicy,
-      requireSimulation: true,
-      simulationStalenessMs: 60000,
-    }
-    const adapter = mockAdapter(passingSim)
-    const result = await runPipeline(baseSwap, freshPolicy, { ethereum: adapter }, rpcUrls)
-    expect(result.status).not.toBe('simulation_stale')
-    expect(result.status).toBe('execution_failed')
+    expect((await approveAfter(0, 60_000)).status).toBe('success')
   })
 
   it('does not check staleness when simulationStalenessMs is not set', async () => {
-    const result = await runPipeline(baseSwap, basePolicy, {}, {})
-    expect(result.status).not.toBe('simulation_stale')
+    expect((await approveAfter(30, undefined)).status).toBe('success')
   })
 })

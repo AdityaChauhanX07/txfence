@@ -1,41 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { makeOptions, makeTransfer } from '../testing/fixtures.js'
 import { createAgent } from './create.js'
-import type { Policy } from '../types/policy.js'
-import type { TransferAction } from '../types/action.js'
 
-const basePolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'ETH', amount: 1000000000000000000n, decimals: 18 },
-  allowedContracts: [],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'ETH', amount: 10000000000000000000n, decimals: 18 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
-
-const transferAction: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'ETH', amount: 100000000000000000n, decimals: 18 },
-  to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-}
-
-function makeAgent() {
-  return createAgent(
-    {
-      chains: ['ethereum'],
-      policies: basePolicy,
-      signer: {
-        address: '0x0000000000000000000000000000000000000000' as `0x${string}`,
-        sign: async () => { throw new Error('not implemented') },
-      },
-    },
-    {},
-    {},
-    undefined,
-  )
-}
+const makeAgent = () => createAgent(makeOptions())
 
 // ── agent health ──────────────────────────────────────────────────────────────
 
@@ -69,7 +36,7 @@ describe('agent health', () => {
 describe('agent shutdown', () => {
   it('returns shutdown result with completed count', async () => {
     const agent = makeAgent()
-    await agent.submit({ action: transferAction, policy: basePolicy })
+    await agent.submit(makeTransfer())
     const result = await agent.shutdown(1000)
     expect(result.completed).toBe(1)
     expect(result.abandoned).toBe(0)
@@ -79,7 +46,7 @@ describe('agent shutdown', () => {
     const agent = makeAgent()
     await agent.shutdown(0)
     await expect(
-      agent.submit({ action: transferAction, policy: basePolicy }),
+      agent.submit(makeTransfer()),
     ).rejects.toThrow('shutting down')
   })
 
@@ -104,9 +71,9 @@ describe('agent shutdown', () => {
 
   it('tracks completed count across multiple submissions', async () => {
     const agent = makeAgent()
-    await agent.submit({ action: transferAction, policy: basePolicy })
-    await agent.submit({ action: transferAction, policy: basePolicy })
-    await agent.submit({ action: transferAction, policy: basePolicy })
+    await agent.submit(makeTransfer())
+    await agent.submit(makeTransfer())
+    await agent.submit(makeTransfer())
     const result = await agent.shutdown(1000)
     expect(result.completed).toBe(3)
   })

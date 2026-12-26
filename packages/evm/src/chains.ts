@@ -1,18 +1,22 @@
-import type { Chain } from 'viem'
 import type { ChainId } from '@txfence/core'
-import { mainnet, arbitrum, optimism, base } from 'viem/chains'
+import { createPublicClient, http } from 'viem'
+import type { Chain, PublicClient } from 'viem'
+import { arbitrum, base, mainnet, optimism } from 'viem/chains'
 
-export const viemChains: Record<string, Chain> = {
+const viemChains: Record<ChainId, Chain> = {
   ethereum: mainnet,
-  arbitrum: arbitrum,
-  optimism: optimism,
-  base: base,
+  arbitrum,
+  optimism,
+  base,
 }
 
 export function getViemChain(chainId: ChainId): Chain {
-  const chain = viemChains[chainId]
+  const chain = Object.hasOwn(viemChains, chainId) ? viemChains[chainId] : undefined
   if (chain === undefined) {
     throw new Error(`chain not supported by EVM adapter: ${chainId}`)
   }
   return chain
 }
+
+export const connect = (chain: ChainId, rpcUrl: string, options: { retryCount?: number } = {}): PublicClient =>
+  createPublicClient({ chain: getViemChain(chain), transport: http(rpcUrl, options), cacheTime: 0 })

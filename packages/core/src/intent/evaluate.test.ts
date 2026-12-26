@@ -1,18 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { evaluateIntent } from './evaluate.js'
+import { makePolicy, makeTransfer, usdc } from '../testing/fixtures.js'
 import type { Intent, IntentStep, IntentPolicy } from './types.js'
-import type { Policy } from '../types/policy.js'
 
-const txPolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 10000n, decimals: 6 },
-  allowedContracts: [],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 100000n, decimals: 6 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
+const txPolicy = makePolicy({ maxSpendPerTx: [usdc(10_000n)] })
 
 const makeStep = (
   id: string,
@@ -21,12 +12,7 @@ const makeStep = (
   optional?: boolean,
 ): IntentStep => ({
   id,
-  action: {
-    kind: 'transfer' as const,
-    chain: 'ethereum' as const,
-    token: { token: 'USDC', amount, decimals: 6 },
-    to: '0x0000000000000000000000000000000000000001',
-  },
+  action: makeTransfer(usdc(amount)),
   ...(dependsOn !== undefined ? { dependsOn } : {}),
   ...(optional !== undefined ? { optional } : {}),
 })
@@ -71,7 +57,7 @@ describe('evaluateIntent — intent policy checks', () => {
 
   it('rejects when chain not in allowedChains', () => {
     const steps = [makeStep('A', 1000n)]
-    const intent = makeIntent(steps, { allowedChains: ['solana'] })
+    const intent = makeIntent(steps, { allowedChains: ['base'] })
     const result = evaluateIntent(intent, txPolicy)
     expect(result.passed).toBe(false)
     expect(result.rejectionReason).toBe('chain_not_allowed')

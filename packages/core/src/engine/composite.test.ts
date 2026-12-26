@@ -1,44 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import { evaluateNode, policyLeaf, policyAnd, policyOr } from './composite.js'
-import type { Policy } from '../types/policy.js'
-import type { TransferAction } from '../types/action.js'
+import { makePolicy, makeTransfer, usdc } from '../testing/fixtures.js'
 
 // basePolicy uses a 10_000n cap so it passes for largeTransfer (2_000n).
 // strictPolicy (100n) fails for largeTransfer; looserPolicy (5_000n) passes.
-const basePolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 10_000n, decimals: 6 },
-  allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
+const basePolicy = makePolicy({ maxSpendPerTx: [usdc(10_000n)], requireSimulation: false })
+const strictPolicy = { ...basePolicy, maxSpendPerTx: [usdc(100n)] }
+const looserPolicy = { ...basePolicy, maxSpendPerTx: [usdc(5000n)] }
 
-const strictPolicy: Policy = {
-  ...basePolicy,
-  maxSpendPerTx: { token: 'USDC', amount: 100n, decimals: 6 },
-}
-
-const looserPolicy: Policy = {
-  ...basePolicy,
-  maxSpendPerTx: { token: 'USDC', amount: 5000n, decimals: 6 },
-}
-
-const smallTransfer: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount: 500n, decimals: 6 },
-  to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-}
-
-const largeTransfer: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount: 2000n, decimals: 6 },
-  to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-}
+const smallTransfer = makeTransfer(usdc(500n))
+const largeTransfer = makeTransfer(usdc(2000n))
 
 // ── policyLeaf ────────────────────────────────────────────────────────────────
 
@@ -101,10 +72,10 @@ describe('policyAnd', () => {
     expect(failedChild?.label).toBe('strict')
   })
 
-  it('passes with empty children (vacuous truth)', () => {
+  it('fails with empty children, because nothing was checked', () => {
     const node = policyAnd([])
     const result = evaluateNode(node, smallTransfer)
-    expect(result.passed).toBe(true)
+    expect(result.passed).toBe(false)
   })
 })
 
@@ -139,7 +110,7 @@ describe('policyOr', () => {
     expect(result.passed).toBe(true)
   })
 
-  it('fails with empty children (vacuous false)', () => {
+  it('fails with empty children', () => {
     const node = policyOr([])
     const result = evaluateNode(node, smallTransfer)
     expect(result.passed).toBe(false)
