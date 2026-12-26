@@ -6,122 +6,167 @@
 
 <div align="center">
 
-[![website](https://img.shields.io/badge/website-txfence.vercel.app-0f0f0f?labelColor=0f0f0f)](https://txfence.vercel.app)
 [![npm](https://img.shields.io/npm/v/@txfence/core?label=npm&color=0f0f0f&labelColor=0f0f0f&logo=npm)](https://www.npmjs.com/org/txfence)
 [![CI](https://github.com/AdityaChauhanX07/txfence/actions/workflows/ci.yml/badge.svg)](https://github.com/AdityaChauhanX07/txfence/actions)
 [![license](https://img.shields.io/badge/license-MIT-0f0f0f?labelColor=0f0f0f)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-0f0f0f?labelColor=0f0f0f&logo=typescript)](https://www.typescriptlang.org)
 
-**A typed, composable policy-and-execution SDK for autonomous agents across EVM, Solana, and Cosmos.**
+**Checks what a transaction really does before an autonomous agent sends it.**
 
-[Getting Started](#quick-start) · [Full Guide](docs/guide.md) · [npm](https://www.npmjs.com/org/txfence) · [Why txfence?](docs/technical-essay.md)
+[Quick start](#quick-start) · [Guide](docs/guide.md) · [What it cannot do](#what-it-cannot-protect-against) · [Website](https://txfence.vercel.app)
 
 </div>
 
 ---
 
-## Why txfence
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base. Use a wallet that holds only what you can afford to lose.
 
-Autonomous agents transacting on-chain fail in ways that are not obvious. They do not fail because of bugs or hacks. They fail because the conditions at execution time were different from the conditions when their instructions were written. State moved. A contract was upgraded. Two agents read the same cap simultaneously. A human approval timed out and the system defaulted to execute.
+You write down what an agent may do: which tokens, how much per transaction, to whom, and when a person has to agree. For every action txfence then
 
-These are policy failures, not security failures. txfence is the policy layer.
+1. checks the action against this policy,
+2. builds the exact transaction and simulates it on the current state of the chain,
+3. measures what would leave the wallet, including new allowances, and compares that with the policy and with what the agent said,
+4. asks a person if the amount is above your threshold,
+5. signs and sends that same transaction, and reports what happened to it.
 
----
+If something is missing, unknown or cannot be checked, the answer is no.
 
 ## Quick start
+
+You need Node.js 22 or newer and [Foundry](https://getfoundry.sh) for a local test chain. No real money is involved.
 
 ```bash
 npm install @txfence/core @txfence/evm
 ```
 
-```typescript
-import { createAgent } from '@txfence/core'
-import { simulateEvmAction, executeEvmAction, privateKeySigner } from '@txfence/evm'
+Start a local chain in another terminal:
 
-const signer = privateKeySigner(process.env.PRIVATE_KEY as `0x${string}`)
-
-const agent = createAgent(
-  {
-    chains: ['ethereum'],
-    policies: {
-      chains: ['ethereum'],
-      maxSpendPerTx: { token: 'USDC', amount: 1_000n, decimals: 6 },
-      allowedContracts: [{ address: '0xYOUR_CONTRACT', chain: 'ethereum' }],
-      requireSimulation: true,
-      gasBufferMultiplier: 1.2,
-      humanApprovalThreshold: { token: 'USDC', amount: 10_000n, decimals: 6 },
-      humanApprovalTimeoutMs: 30_000,
-      capLockMode: 'per-agent',
-    },
-    signer,
-  },
-  { ethereum: { simulate: simulateEvmAction } },
-  { ethereum: 'https://ethereum.publicnode.com' },
-  (action, chainId, rpcUrl, evaluation, simulation) =>
-    executeEvmAction(action, chainId, rpcUrl, signer, evaluation, simulation)
-)
-
-const result = await agent.submit({ action, policy: agent.config.policies })
+```bash
+anvil --chain-id 1
 ```
 
----
+Save this as `quickstart.mjs`:
 
-## What it does
+```js
+import { createAgent, token, tokenAmount } from '@txfence/core'
+import { createEvmAdapter, privateKeySigner } from '@txfence/evm'
 
-**Policy engine** — declarative per-transaction rules: spend caps, contract allowlists, simulation requirements, gas buffers, human approval thresholds. Composite AND/OR trees for complex authorization logic.
+const ETH = token('ETH', 'ethereum')
+const friend = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+const stranger = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC'
 
-**Simulation before execution** — every transaction is simulated before it signs. Tenderly integration for full execution traces. Fork simulation for multi-step "what if" analysis before committing.
+const agent = createAgent({
+  policy: {
+    chains: ['ethereum'],
+    tokens: [ETH],
+    maxSpendPerTx: [tokenAmount('0.5', ETH)],
+    humanApprovalThreshold: [tokenAmount('0.1', ETH)],
+    humanApprovalTimeoutMs: 300_000,
+    allowedRecipients: [{ address: friend, chain: 'ethereum' }],
+    allowedContracts: [],
+    requireSimulation: true,
+    gasBufferMultiplier: 1.2,
+    capLockMode: 'per-agent',
+  },
+  rpcUrls: { ethereum: 'http://127.0.0.1:8545' },
+  adapters: { ethereum: createEvmAdapter() },
+  signer: privateKeySigner(process.env.AGENT_PRIVATE_KEY),
+})
 
-**Intent-level execution** — declare multi-step operations as a dependency graph. Evaluate the sequence holistically before any step executes. Automatic partial failure handling.
+async function send(amount, to) {
+  const result = await agent.submit({
+    kind: 'transfer',
+    chain: 'ethereum',
+    token: tokenAmount(amount, ETH),
+    to,
+  })
+  const detail = result.status === 'policy_rejected' ? result.evaluation.message : result.receipt?.txHash
+  console.log(`${amount} ETH: ${result.status}\n  ${detail}`)
+}
 
-**Formal verification** — bounded model checking proves invariants about your policy configuration. Feed in "no agent can spend more than 50K USDC in any 24-hour window across 10 agents" and get a counterexample or a proof.
+await send('0.05', friend)
+await send('0.6', friend)
+await send('0.05', stranger)
+await send('0.2', friend)
+```
 
-**Adversarial stress testing** — chaos engineering for crypto policy. Six attack vectors, thousands of scenarios, a risk report with survival rate and actionable recommendations.
+Run it with the first test account of anvil. This key is public, so never send real money to it:
 
-**Cryptographic provenance** — every transaction gets a hash-chained provenance record. Merkle proofs let you prove a specific transaction was authorized under a specific policy without revealing others.
+```bash
+AGENT_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 node quickstart.mjs
+```
 
-**Temporal rules** — stateful behavioral limits over time. "If simulation failures exceed 3 in the last hour, require approval." "If spend velocity exceeds 50K USDC in 30 minutes, reject."
+The first transfer goes through. The others are refused, and each message says why:
 
-**MEV protection** — route through Flashbots Protect or MEV Blocker to prevent sandwich attacks on swaps.
+```text
+0.05 ETH: success
+  0x…
+0.6 ETH: policy_rejected
+  0.6 ETH is more than the limit of 0.5 ETH per transaction. Spend less or raise "maxSpendPerTx" in the policy
+0.05 ETH: policy_rejected
+  0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC may not receive funds on ethereum. Add it to "allowedRecipients" in the policy
+0.2 ETH: policy_rejected
+  this needs human approval (0.2 ETH is more than the approval threshold of 0.1 ETH), but no approvalProvider is configured
+```
 
----
+The [guide](docs/guide.md) explains tokens, swaps, contract calls, approvals, caps over time and every possible result.
+
+## Command line
+
+```bash
+npm install @txfence/cli @txfence/core @txfence/evm @txfence/mcp
+```
+
+```bash
+npx txfence init
+npx txfence check-policy
+npx txfence check-policy --kind transfer --chain ethereum --token USDC --amount 25 --to 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+```
+
+`init` writes a `txfence.config.ts` that allows nobody to receive money yet, so the last command tells you what to add. [All commands](docs/cli.md)
+
+## MCP server
+
+`txfence-mcp` gives an assistant ten tools that all go through the policy in your `txfence.config.ts`. The assistant cannot change the policy, choose another endpoint or approve its own requests.
+
+```json
+{
+  "mcpServers": {
+    "txfence": {
+      "command": "npx",
+      "args": ["txfence-mcp", "--config", "/path/to/txfence.config.ts"]
+    }
+  }
+}
+```
+
+[Setup and tools](docs/mcp.md)
+
+## What it cannot protect against
+
+- **The chain can change between the check and the send.** The simulation shows what the transaction would do at that moment. A contract can behave differently a few seconds later.
+- **Caps and rules kept in memory only cover one running process.** They are forgotten when it stops, and a second process does not see them.
+- **A leaked key.** Whoever has the private key can sign without txfence.
+- **A contract you allow.** It gets exactly what you let the agent give it. txfence does not judge whether the contract is honest.
+- **A bad price.** txfence checks that a swap declares its slippage and that some of the wanted token arrives. The minimum amount has to be inside the router call.
+- **Losses other than tokens and coins leaving the wallet**, for example positions inside a protocol. Fees for gas are not counted either.
+- **Your RPC endpoint.** txfence believes what it answers.
+
+The [security model](docs/security-model.md) has the details.
 
 ## Packages
 
-| Package | Description |
+| Package | What it does |
 |---|---|
-| [`@txfence/core`](https://npmjs.com/package/@txfence/core) | Policy engine, agent orchestration, cap locking, temporal rules, intent execution |
-| [`@txfence/evm`](https://npmjs.com/package/@txfence/evm) | EVM adapter — eth_call + Tenderly simulation, fork simulation, MEV-protected broadcast |
-| [`@txfence/solana`](https://npmjs.com/package/@txfence/solana) | Solana adapter |
-| [`@txfence/cosmos`](https://npmjs.com/package/@txfence/cosmos) | Cosmos adapter — Cosmos Hub, Osmosis |
-| [`@txfence/verify`](https://npmjs.com/package/@txfence/verify) | Formal verification — bounded model checking + adversarial stress testing |
-| [`@txfence/provenance`](https://npmjs.com/package/@txfence/provenance) | Cryptographic provenance chains with Merkle proofs |
-| [`@txfence/audit`](https://npmjs.com/package/@txfence/audit) | Append-only audit log |
-| [`@txfence/monitor`](https://npmjs.com/package/@txfence/monitor) | On-chain reconciliation monitor |
-| [`@txfence/mcp`](https://npmjs.com/package/@txfence/mcp) | MCP server — 10 tools for AI assistants |
-| [`@txfence/cli`](https://npmjs.com/package/@txfence/cli) | CLI — simulation, verification, replay, intent execution, provenance |
-| [`@txfence/redis`](https://npmjs.com/package/@txfence/redis) | Redis cap lock provider for distributed multi-agent deployments |
-| [`@txfence/storage-pg`](https://npmjs.com/package/@txfence/storage-pg) | PostgreSQL receipt storage |
-| [`@txfence/storage-sqlite`](https://npmjs.com/package/@txfence/storage-sqlite) | SQLite receipt storage |
-| [`@txfence/react`](https://npmjs.com/package/@txfence/react) | React hooks for operator UIs |
+| [`@txfence/core`](packages/core) | Policy, checks, approvals, caps, results |
+| [`@txfence/evm`](packages/evm) | Builds, simulates, signs and sends on Ethereum, Arbitrum, Optimism and Base |
+| [`@txfence/audit`](packages/audit) | A log of every decision |
+| [`@txfence/mcp`](packages/mcp) | MCP server and config file |
+| [`@txfence/cli`](packages/cli) | The `txfence` command |
 
----
+The other folders in `packages/` are paused. They are not part of this release, have known problems and should not be used: `solana`, `cosmos`, `react`, `monitor`, `provenance`, `verify`, `redis`, `storage-pg` and `storage-sqlite`. Versions 0.1.x on npm do not measure what a transaction does. [Move to 0.2](MIGRATION.md).
 
-## Documentation
+## More
 
-The [full guide](docs/guide.md) covers every feature with examples:
-policy engine, composite policies, temporal rules, intent execution,
-fork simulation, MEV protection, formal verification, adversarial stress testing,
-provenance chains, replay and backtesting, multi-agent coordination,
-cap locking, webhook approval, audit log, and monitor.
+[Guide](docs/guide.md) · [Command line](docs/cli.md) · [MCP server](docs/mcp.md) · [Security model](docs/security-model.md) · [Runbook](docs/runbook.md) · [How agents fail](docs/failure-taxonomy.md) · [Why it is built this way](docs/design.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Read the design rationale: [docs/technical-essay.md](docs/technical-essay.md)
-Read the failure taxonomy: [docs/failure-taxonomy.md](docs/failure-taxonomy.md)
-
----
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). MIT license.
-
----
+MIT license.

@@ -7,6 +7,8 @@ settings:
 overrides:
   vite: ^8.1.7
   next>postcss: ^8.5.23
+  nextra>zod: 4.3.6
+  nextra-theme-docs>zod: 4.3.6
   solc>tmp: ^0.2.6
 
 importers:
@@ -26,19 +28,6 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  examples:
-    dependencies:
-      '@txfence/core':
-        specifier: workspace:*
-        version: link:../packages/core
-      '@txfence/evm':
-        specifier: workspace:*
-        version: link:../packages/evm
-    devDependencies:
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
-
   examples/treasury-agent:
     dependencies:
       '@txfence/audit':
@@ -50,9 +39,6 @@ importers:
       '@txfence/evm':
         specifier: workspace:*
         version: link:../../packages/evm
-      '@txfence/monitor':
-        specifier: workspace:*
-        version: link:../../packages/monitor
     devDependencies:
       tsx:
         specifier: ^4.23.16
@@ -96,9 +82,6 @@ importers:
       three:
         specifier: ^0.184.0
         version: 0.184.0
-      zod:
-        specifier: 4.3.6
-        version: 4.3.6
     devDependencies:
       '@types/node':
         specifier: ^22.20.8
@@ -240,6 +223,12 @@ importers:
       solc:
         specifier: 0.8.30
         version: 0.8.30
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.20.8)(jsdom@24.1.3)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -9540,7 +9529,7 @@ snapshots:
       react-compiler-runtime: 19.1.0-rc.3(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
       scroll-into-view-if-needed: 3.2.1
-      zod: 4.6.7
+      zod: 4.3.6
       zustand: 5.1.1(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     transitivePeerDependencies:
       - '@types/react'
@@ -9590,7 +9579,7 @@ snapshots:
       unist-util-visit: 5.2.0
       unist-util-visit-children: 3.0.0
       yaml: 2.9.1
-      zod: 4.6.7
+      zod: 4.3.6
     transitivePeerDependencies:
       - '@types/react'
       - supports-color

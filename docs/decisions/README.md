@@ -2,6 +2,15 @@
 
 This directory contains Architecture Decision Records (ADRs) for txfence. Each file documents a significant design decision made during the build: what problem was being solved, what options existed, what was chosen, and what the consequences are.
 
+> These records describe the decisions at the time. Version 0.2 changed some of them:
+>
+> - 001, 002 and 008 are about packages that are paused.
+> - 005: steps still form a graph, but by default an intent stops at the first failure.
+> - 009: `@txfence/mcp` also exports `createServer`, `startServer` and `createConfiguredAgent`.
+> - 010: `diffPolicies` still takes a simulation per action. Without one, only what the actions declare is compared.
+> - 011: the levels are now `measured`, `deep` and `none`. Tenderly only adds a trace.
+> - 012: the adapter now prepares, simulates, signs, sends and confirms one transaction.
+
 ## Format
 
 Each ADR follows this structure:
@@ -46,4 +55,4 @@ What this enables, and what it costs or constrains.
 3. Name the file `NNN-short-description.md`.
 4. Add a row to the index above.
 
-These records exist because the reasoning behind these decisions would otherwise live only in conversation history. Code shows what was built; ADRs explain why.
+These records exist because the reasoning behind these decisions would otherwise be lost. Code shows what was built; ADRs explain why.

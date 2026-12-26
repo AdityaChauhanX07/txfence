@@ -1,6 +1,5 @@
 packages:
   - "packages/*"
-  - "examples"
   - "examples/treasury-agent"
   - "frontend"
 
@@ -8,4 +7,7 @@ packages:
 overrides:
   vite: ^8.1.7
   "next>postcss": ^8.5.23
+  # Nextra 4.6 fails with newer versions of zod.
+  "nextra>zod": 4.3.6
+  "nextra-theme-docs>zod": 4.3.6
   "solc>tmp": ^0.2.6

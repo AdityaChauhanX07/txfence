@@ -1,6 +1,7 @@
 {
   "name": "@txfence/integration",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "scripts": {
@@ -21,6 +22,8 @@
     "@foundry-rs/anvil": "1.7.1",
     "@types/node": "^22.20.8",
     "solc": "0.8.30",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   },
   "engines": {
