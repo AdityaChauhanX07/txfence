@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatSimulationResult, formatPolicyEvaluation, formatExecutionResult } from './format.js'
+import { exitCodeOf, formatSimulationResult, formatPolicyEvaluation, formatExecutionResult } from './format.js'
 import type { SimulationResult, ExecutionResult, PolicyEvaluation, SuccessReceipt } from '@txfence/core'
 
 const baseSimulation: SimulationResult = {
@@ -9,9 +9,9 @@ const baseSimulation: SimulationResult = {
   simulatedAtBlock: 1000,
   gasEstimate: 21000n,
   gasBufferApplied: 1.2,
-  coverageLevel: 'partial',
+  coverageLevel: 'measured',
   caveats: ['state_may_diverge'],
-  provider: 'eth_call',
+  provider: 'eth_simulateV1',
 }
 
 const swapAction = {
@@ -19,8 +19,9 @@ const swapAction = {
   chain: 'ethereum' as const,
   from: { token: 'ETH', amount: 1000000000000000000n, decimals: 18 },
   to: 'USDC',
-  via: '0xrouter',
+  via: '0xE592427A0AEce92De3Edee1F18E0157C05861564',
   maxSlippage: 50,
+  calldata: '0x12345678' as const,
 }
 
 describe('formatSimulationResult', () => {
@@ -29,7 +30,7 @@ describe('formatSimulationResult', () => {
     expect(output).toContain('SUCCESS')
     expect(output).toContain('ethereum')
     expect(output).toContain('21000')
-    expect(output).toContain('partial')
+    expect(output).toContain('measured')
     expect(output).toContain('state_may_diverge')
   })
 
@@ -52,17 +53,21 @@ describe('formatPolicyEvaluation', () => {
   it('formats a passed evaluation correctly', () => {
     const evaluation: PolicyEvaluation = {
       passed: true,
+      stage: 'measured',
+      spends: [{ token: 'USDC', amount: 25_500_000n, decimals: 6 }],
       checksRun: ['checkChain', 'checkSpend'],
     }
     const output = formatPolicyEvaluation(evaluation)
     expect(output).toContain('PASSED')
     expect(output).toContain('checkChain')
+    expect(output).toContain('25.5 USDC')
     expect(output).not.toContain('Reason')
   })
 
   it('formats a failed evaluation correctly', () => {
     const evaluation: PolicyEvaluation = {
       passed: false,
+      stage: 'declared',
       checksRun: ['checkChain'],
       rejectionReason: 'chain_not_allowed',
     }
@@ -77,7 +82,7 @@ describe('formatExecutionResult', () => {
     const receipt: SuccessReceipt = {
       status: 'success',
       action: swapAction,
-      policyEvaluation: { passed: true, checksRun: ['checkChain'] },
+      policyEvaluation: { passed: true, stage: 'measured', checksRun: ['checkChain'] },
       simulation: baseSimulation,
       txHash: '0xabc',
       confirmedAtBlock: 100,
@@ -97,6 +102,7 @@ describe('formatExecutionResult', () => {
       action: swapAction,
       evaluation: {
         passed: false,
+      stage: 'declared',
         checksRun: ['checkSpend'],
         rejectionReason: 'spend_exceeds_cap',
       },
@@ -110,12 +116,27 @@ describe('formatExecutionResult', () => {
     const result: ExecutionResult = {
       status: 'execution_failed',
       action: swapAction,
-      txHash: '',
-      reason: { code: 'no_executor' },
+      reason: { code: 'signing_failed', message: 'the wallet is locked' },
     }
     const output = formatExecutionResult(result)
     expect(output).toContain('FAILED')
-    expect(output).toContain('No executor')
+    expect(output).toContain('nothing was sent: the wallet is locked')
+  })
+
+  it('never makes a reverted or unknown outcome look like a success', () => {
+    const sent = { action: swapAction, txHash: '0xabc' }
+    const reverted = formatExecutionResult({ status: 'reverted', ...sent, blockNumber: 5, gasUsed: 1n })
+    expect(reverted).toContain('REVERTED')
+    const unknown = formatExecutionResult({
+      status: 'unknown', ...sent, heldCapLocks: [], reason: { code: 'not_confirmed', message: 'no answer' },
+    })
+    expect(unknown).toContain('UNKNOWN')
+    expect(unknown).toContain('Do not submit it again')
+    for (const output of [reverted, unknown]) {
+      expect(output).toContain('0xabc')
+      expect(output).not.toContain('SUCCESS')
+    }
+    expect([exitCodeOf('success'), exitCodeOf('reverted'), exitCodeOf('policy_rejected'), exitCodeOf('unknown')]).toEqual([0, 1, 1, 3])
   })
 
   it('formats a simulation_stale result correctly', () => {

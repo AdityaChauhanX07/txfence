@@ -4,14 +4,6 @@
   "license": "MIT",
   "description": "Command-line interface for txfence: policy checks, simulation, dry runs, submission, replay and intents.",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
-  },
   "files": [
     "dist",
     "README.md",
@@ -24,7 +16,7 @@
     "build": "tsup",
     "prepublishOnly": "pnpm run build",
     "clean": "rm -rf dist",
-    "start": "tsx src/index.ts",
+    "start": "node dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -33,9 +25,7 @@
     "@txfence/core": "workspace:*",
     "@txfence/evm": "workspace:*",
     "@txfence/mcp": "workspace:*",
-    "commander": "^12.0.0",
-    "tsx": "^4.0.0",
-    "viem": "^2.48.8"
+    "commander": "^12.0.0"
   },
   "devDependencies": {
     "vitest": "^4.1.5",
