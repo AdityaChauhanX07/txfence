@@ -28,9 +28,9 @@
     "@txfence/core": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "^4.1.5",
-    "tsup": "^8.0.0",
-    "@types/node": "^20.0.0"
+    "@types/node": "^20.19.43",
+    "tsup": "^8.5.1",
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

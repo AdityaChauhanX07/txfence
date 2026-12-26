@@ -25,11 +25,11 @@
     "@txfence/core": "workspace:*",
     "@txfence/evm": "workspace:*",
     "@txfence/mcp": "workspace:*",
-    "commander": "^12.0.0"
+    "commander": "^12.1.0"
   },
   "devDependencies": {
-    "vitest": "^4.1.5",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.20.8",
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

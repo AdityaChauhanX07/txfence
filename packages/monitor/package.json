@@ -27,12 +27,12 @@
   "dependencies": {
     "@txfence/core": "workspace:*",
     "@txfence/evm": "workspace:*",
-    "viem": "^2.48.8"
+    "viem": "^2.58.15"
   },
   "devDependencies": {
-    "vitest": "^4.1.5",
-    "tsup": "^8.0.0",
-    "@types/node": "^20.0.0"
+    "@types/node": "^20.19.43",
+    "tsup": "^8.5.1",
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22"

@@ -26,12 +26,12 @@
   },
   "dependencies": {
     "@txfence/core": "workspace:*",
-    "pg": "^8.11.0"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.11.0",
-    "vitest": "^4.1.5",
-    "tsup": "^8.0.0"
+    "@types/pg": "^8.23.1",
+    "tsup": "^8.5.1",
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "pg": "^8.11.0"

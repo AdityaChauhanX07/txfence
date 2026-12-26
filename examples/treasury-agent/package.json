@@ -4,13 +4,13 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@txfence/audit": "workspace:*",
     "@txfence/core": "workspace:*",
     "@txfence/evm": "workspace:*",
-    "@txfence/audit": "workspace:*",
     "@txfence/monitor": "workspace:*"
   },
   "devDependencies": {
-    "tsx": "^4.0.0"
+    "tsx": "^4.23.16"
   },
   "engines": {
     "node": ">=22"

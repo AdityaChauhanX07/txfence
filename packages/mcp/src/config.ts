@@ -45,20 +45,21 @@ export function signerFromEnv(key: string): Signer | undefined {
 }
 
 const provider = z.object({}).passthrough()
+const method = z.custom(value => typeof value === 'function', 'must be a function')
 
 // Checks the outline only. validateConfig checks the policy itself.
 const configSchema = z.object({
   policy: z.object({ chains: z.array(z.string()) }).passthrough(),
   policyNode: provider.optional(),
-  adapters: z.record(z.object({
-    prepare: z.function(),
-    simulate: z.function(),
-    sign: z.function(),
-    send: z.function(),
-    confirm: z.function(),
+  adapters: z.record(z.string(), z.object({
+    prepare: method,
+    simulate: method,
+    sign: method,
+    send: method,
+    confirm: method,
   }).passthrough()),
-  rpcUrls: z.record(z.string().url('must be a URL')),
-  signer: z.object({ address: z.string(), sign: z.function() }).passthrough().optional(),
+  rpcUrls: z.record(z.string(), z.string().url('must be a URL')),
+  signer: z.object({ address: z.string(), sign: method }).passthrough().optional(),
   capLockProvider: provider.optional(),
   metadataVerifier: provider.optional(),
   eventStore: provider.optional(),

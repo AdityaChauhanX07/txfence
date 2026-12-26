@@ -3,3 +3,9 @@ packages:
   - "examples"
   - "examples/treasury-agent"
   - "frontend"
+
+# Patched versions of packages that others still ask for in an older one.
+overrides:
+  vite: ^8.1.7
+  "next>postcss": ^8.5.23
+  "solc>tmp": ^0.2.6
