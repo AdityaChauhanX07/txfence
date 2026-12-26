@@ -7,10 +7,13 @@
     "evm-swap": "npx tsx evm-swap.ts"
   },
   "dependencies": {
-    "@txfence/core": "0.1.2",
-    "@txfence/evm": "0.1.2"
+    "@txfence/core": "workspace:*",
+    "@txfence/evm": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

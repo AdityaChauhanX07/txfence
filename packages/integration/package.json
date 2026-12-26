@@ -4,14 +4,26 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@txfence/core": "0.1.2",
-    "@txfence/evm": "0.1.2"
+    "@txfence/audit": "workspace:*",
+    "@txfence/cli": "workspace:*",
+    "@txfence/core": "workspace:*",
+    "@txfence/evm": "workspace:*",
+    "@txfence/mcp": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "viem": "^2.48.8"
   },
   "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1",
+    "@types/node": "^22.0.0",
+    "solc": "0.8.30",
     "vitest": "^4.1.5"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

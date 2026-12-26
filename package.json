@@ -1,12 +1,14 @@
 {
   "name": "txfence",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Transaction policy checks for autonomous agents on Ethereum-type chains.",
   "scripts": {
     "dev": "tsx packages/scripts/dev.ts",
-    "build": "pnpm -r run build",
-    "test": "pnpm -r run test",
+    "build": "pnpm --filter \"./packages/{core,evm,audit,mcp,cli}\" run build",
+    "typecheck": "pnpm --filter \"./packages/{core,evm,audit,mcp,cli,integration}\" run typecheck",
+    "test": "pnpm --filter \"./packages/{core,evm,audit,mcp,cli}\" run test",
+    "test:e2e": "pnpm --filter @txfence/integration run test",
+    "build:website": "pnpm --filter txfence-frontend run build",
     "clean": "pnpm -r run clean",
     "changeset": "changeset",
     "version-packages": "changeset version",
@@ -16,10 +18,7 @@
     "type": "git",
     "url": "git+https://github.com/AdityaChauhanX07/txfence.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/AdityaChauhanX07/txfence/issues"
   },
@@ -29,5 +28,10 @@
     "tsup": "^8.5.1",
     "tsx": "^4.21.0",
     "typescript": "^6.0.3"
-  }
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.28.0"
 }

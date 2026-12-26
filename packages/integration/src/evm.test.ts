@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterAll, describe, it, expect, vi } from 'vitest'
 import {
   createAgent,
   createMultiChainAdapter,
@@ -10,10 +10,12 @@ import {
 import type { TransferAction, BoundAction, Policy, SwapAction, SimulationResult, MetadataVerifier } from '@txfence/core'
 import { simulateEvmAction, executeEvmAction, privateKeySigner } from '@txfence/evm'
 
-// process is a Node.js global available in the vitest/Node.js runtime
-declare const process: { env: Record<string, string | undefined> }
+import { startAnvil } from './support/anvil.js'
 
-const ANVIL_RPC = process.env['ANVIL_URL'] ?? 'http://172.31.187.15:8545'
+const anvil = await startAnvil()
+afterAll(async () => { await anvil.stop() })
+
+const ANVIL_RPC = anvil.rpcUrl
 const TEST_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' as `0x${string}`
 const TEST_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const RECIPIENT = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
@@ -47,7 +49,7 @@ void adapter
 
 // ── Pure policy pipeline tests (no Anvil required) ───────────────────────────
 
-describe('policy pipeline — no Anvil required', () => {
+describe('policy pipeline', () => {
   const purePolicy: Policy = {
     chains: ['ethereum'],
     maxSpendPerTx: { token: 'ETH', amount: 100000000000000000n, decimals: 18 },
@@ -188,7 +190,7 @@ describe('policy pipeline — no Anvil required', () => {
 
 // ── EVM integration tests — require Anvil ────────────────────────────────────
 
-describe.skipIf(!process.env['ANVIL_URL'])('EVM integration — requires Anvil', () => {
+describe('EVM integration on a local chain', () => {
   it('simulates a transfer action successfully', async () => {
     const action: TransferAction = {
       kind: 'transfer',
@@ -225,6 +227,7 @@ describe.skipIf(!process.env['ANVIL_URL'])('EVM integration — requires Anvil',
     const higherCapPolicy: Policy = {
       ...policy,
       maxSpendPerTx: { token: 'ETH', amount: 99999n * 10n ** 18n, decimals: 18 },
+      humanApprovalThreshold: { token: 'ETH', amount: 99999n * 10n ** 18n, decimals: 18 },
     }
     const higherCapAgent = createAgent(
       { chains: ['ethereum'], policies: higherCapPolicy, signer },
@@ -236,7 +239,7 @@ describe.skipIf(!process.env['ANVIL_URL'])('EVM integration — requires Anvil',
     const action: TransferAction = {
       kind: 'transfer',
       chain: 'ethereum',
-      token: { token: 'ETH', amount: 9999n * 10n ** 18n, decimals: 18 },
+      token: { token: 'ETH', amount: 99998n * 10n ** 18n, decimals: 18 },
       to: RECIPIENT,
     }
     const result = await higherCapAgent.submit({ action, policy: higherCapPolicy })

@@ -24,11 +24,11 @@ importers:
   examples:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../packages/core
       '@txfence/evm':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)
+        specifier: workspace:*
+        version: link:../packages/evm
     devDependencies:
       tsx:
         specifier: ^4.0.0
@@ -37,17 +37,17 @@ importers:
   examples/treasury-agent:
     dependencies:
       '@txfence/audit':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../../packages/audit
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../../packages/core
       '@txfence/evm':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)
+        specifier: workspace:*
+        version: link:../../packages/evm
       '@txfence/monitor':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)
+        specifier: workspace:*
+        version: link:../../packages/monitor
     devDependencies:
       tsx:
         specifier: ^4.0.0
@@ -114,39 +114,33 @@ importers:
   packages/audit:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
-        specifier: ^20.0.0
-        version: 20.19.39
+        specifier: ^22.0.0
+        version: 22.19.19
       tsup:
         specifier: ^8.0.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.13)(tsx@4.21.0)(typescript@6.0.3)(yaml@2.8.4)
       vitest:
         specifier: ^4.1.5
-        version: 4.1.5(@types/node@20.19.39)(jsdom@24.1.3)(vite@8.0.10(@types/node@20.19.39)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+        version: 4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/cli:
     dependencies:
       '@txfence/audit':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../audit
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       '@txfence/evm':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)(zod@3.25.76)
+        specifier: workspace:*
+        version: link:../evm
       '@txfence/mcp':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)
-      '@txfence/provenance':
-        specifier: 0.1.2
-        version: 0.1.2
-      '@txfence/verify':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../mcp
       commander:
         specifier: ^12.0.0
         version: 12.1.0
@@ -155,26 +149,26 @@ importers:
         version: 4.21.0
       viem:
         specifier: ^2.48.8
-        version: 2.48.8(typescript@6.0.3)(zod@3.25.76)
+        version: 2.48.8(typescript@6.0.3)(zod@4.4.3)
     devDependencies:
       '@types/node':
-        specifier: ^20.0.0
-        version: 20.19.39
+        specifier: ^22.0.0
+        version: 22.19.19
       vitest:
         specifier: ^4.1.5
-        version: 4.1.5(@types/node@20.19.39)(jsdom@24.1.3)(vite@8.0.10(@types/node@20.19.39)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+        version: 4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/core:
     devDependencies:
       '@types/node':
-        specifier: ^20.0.0
-        version: 20.19.39
+        specifier: ^22.0.0
+        version: 22.19.19
       fast-check:
         specifier: ^4.7.0
         version: 4.7.0
       vitest:
         specifier: ^4.1.5
-        version: 4.1.5(@types/node@20.19.39)(jsdom@24.1.3)(vite@8.0.10(@types/node@20.19.39)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+        version: 4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/cosmos:
     dependencies:
@@ -188,8 +182,8 @@ importers:
         specifier: ^0.32.0
         version: 0.32.4
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       tsup:
         specifier: ^8.0.0
@@ -201,31 +195,55 @@ importers:
   packages/evm:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       viem:
         specifier: ^2.48.8
         version: 2.48.8(typescript@6.0.3)(zod@4.4.3)
     devDependencies:
       '@types/node':
-        specifier: ^20.0.0
-        version: 20.19.39
+        specifier: ^22.0.0
+        version: 22.19.19
       vitest:
         specifier: ^4.1.5
-        version: 4.1.5(@types/node@20.19.39)(jsdom@24.1.3)(vite@8.0.10(@types/node@20.19.39)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+        version: 4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/integration:
     dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.29.0
+        version: 1.29.0(zod@4.4.3)
+      '@txfence/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@txfence/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       '@txfence/evm':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)
+        specifier: workspace:*
+        version: link:../evm
+      '@txfence/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      viem:
+        specifier: ^2.48.8
+        version: 2.48.8(typescript@6.0.3)(zod@4.4.3)
     devDependencies:
+      '@foundry-rs/anvil':
+        specifier: 1.7.1
+        version: 1.7.1
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.19
+      solc:
+        specifier: 0.8.30
+        version: 0.8.30
       vitest:
         specifier: ^4.1.5
-        version: 4.1.5(@types/node@25.6.0)(jsdom@24.1.3)(vite@8.0.10(@types/node@25.6.0)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+        version: 4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/mcp:
     dependencies:
@@ -233,14 +251,14 @@ importers:
         specifier: ^1.29.0
         version: 1.29.0(zod@3.25.76)
       '@txfence/audit':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../audit
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       '@txfence/evm':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)(zod@3.25.76)
+        specifier: workspace:*
+        version: link:../evm
       tsx:
         specifier: ^4.21.0
         version: 4.21.0
@@ -252,20 +270,20 @@ importers:
         version: 3.25.76
     devDependencies:
       '@types/node':
-        specifier: ^25.6.0
-        version: 25.6.0
+        specifier: ^22.0.0
+        version: 22.19.19
       vitest:
         specifier: ^4.1.5
-        version: 4.1.5(@types/node@25.6.0)(jsdom@24.1.3)(vite@8.0.10(@types/node@25.6.0)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+        version: 4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/monitor:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       '@txfence/evm':
-        specifier: 0.1.2
-        version: 0.1.2(typescript@6.0.3)(zod@4.4.3)
+        specifier: workspace:*
+        version: link:../evm
       viem:
         specifier: ^2.48.8
         version: 2.48.8(typescript@6.0.3)(zod@4.4.3)
@@ -283,8 +301,8 @@ importers:
   packages/provenance:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^20.0.0
@@ -299,8 +317,8 @@ importers:
   packages/react:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@testing-library/react':
         specifier: ^14.0.0
@@ -327,8 +345,8 @@ importers:
   packages/redis:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       ioredis:
         specifier: ^5.3.2
         version: 5.10.1
@@ -345,8 +363,8 @@ importers:
         specifier: ^6.8.0
         version: 6.8.0(typescript@6.0.3)
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       vitest:
         specifier: ^4.1.5
@@ -355,8 +373,8 @@ importers:
   packages/storage-pg:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       pg:
         specifier: ^8.11.0
         version: 8.20.0
@@ -374,8 +392,8 @@ importers:
   packages/storage-sqlite:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
       better-sqlite3:
         specifier: ^9.4.3
         version: 9.6.0
@@ -393,8 +411,8 @@ importers:
   packages/verify:
     dependencies:
       '@txfence/core':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^20.0.0
@@ -751,6 +769,45 @@ packages:
 
   '@formatjs/intl-localematcher@0.6.2':
     resolution: {integrity: sha512-XOMO2Hupl0wdd172Y06h6kLpBz6Dv+J4okPLl4LPtzbr8f66WbIoy4ev98EBuZ6ZK4h5ydTN6XneT4QVpD7cdA==}
+
+  '@foundry-rs/anvil-darwin-amd64@1.7.1':
+    resolution: {integrity: sha512-OgwzwY+FsGrsPyDv4mmbhOwARO8s37YHrm2qaNzgSH4VlKnXgJCrnoT7bpgOhLyBPtxXjBT8L2E3b79deesXRg==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [darwin]
+    hasBin: true
+
+  '@foundry-rs/anvil-darwin-arm64@1.7.1':
+    resolution: {integrity: sha512-JNeu3+A3f/npXLn8SR8EahVcqE7BpO9VQZMcPvSIy27/RNc1GsoEBvSLR99aSvt8sGKWAgNg/EzrtjAPq6mxcA==}
+    engines: {node: '>=20'}
+    cpu: [arm64]
+    os: [darwin]
+    hasBin: true
+
+  '@foundry-rs/anvil-linux-amd64@1.7.1':
+    resolution: {integrity: sha512-+XmShybEaxfCrr0OUUZwYEy2OnYZt5pHH9TzBtLv3+VrK0O/ANuNSVEahqNhKHlgX7GRJ59383ofNhxkRWIYTg==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [linux]
+    hasBin: true
+
+  '@foundry-rs/anvil-linux-arm64@1.7.1':
+    resolution: {integrity: sha512-ykHJmFOGdBR8+9smOKBm9ZZDCCCkLQctiHOAddLvmYx9mPeBDMfq6jP51hKYsO5MG8ClPLSlWe+JpiXPjoXgBQ==}
+    engines: {node: '>=20'}
+    cpu: [arm64]
+    os: [linux]
+    hasBin: true
+
+  '@foundry-rs/anvil-win32-amd64@1.7.1':
+    resolution: {integrity: sha512-IeuBcmQ+AQKUxXA77czSVIfpST+KLBdXaL71JlK/h6e0DoP2CYnmVZn8WE/fuQfjAU2zaWw7PDXmq1kedbIUGA==}
+    engines: {node: '>=20'}
+    cpu: [x64]
+    os: [win32]
+    hasBin: true
+
+  '@foundry-rs/anvil@1.7.1':
+    resolution: {integrity: sha512-rcy+hu8e90DNizfh5WpbJjMiadgDBtV3JHe2M6OsdmIzoDH77Gk0sVgNxr7LnBiKpkzt6pV2XEOI7XMXmJo1Kg==}
+    hasBin: true
 
   '@headlessui/react@2.2.10':
     resolution: {integrity: sha512-5pVLNK9wlpxTUTy9GpgbX/SdcRh+HBnPktjM2wbiLTH4p+2EPHBO1aoSryUCuKUIItdDWO9ITlhUL8UnUN/oIA==}
@@ -1964,28 +2021,6 @@ packages:
   '@tweenjs/tween.js@23.1.3':
     resolution: {integrity: sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA==}
 
-  '@txfence/audit@0.1.2':
-    resolution: {integrity: sha512-p1w4f49pa1Zn8HRR+jv0ypY2Ac5xCiZNlYAO84RjIl8oReBWg6Ocw5eV9hvoJ4rEtkSuGj/gI6oJlmqtqapAbA==}
-
-  '@txfence/core@0.1.2':
-    resolution: {integrity: sha512-bDkm8Q56H7+0/bU3zhi+eDYtoU1FteDAm7STX5Lz1jurW9cUTBEY0yOcOLb5/kkI0lu4zf/80AHfY9XCyNI78w==}
-
-  '@txfence/evm@0.1.2':
-    resolution: {integrity: sha512-XKBt06Jh0pKqCxh8t2ju2OrnKsYlxCLuGrEt/abzxUgQ0+5ooOzTDi+NrCoCf18HozYq+Zm2P1kCWH5YGpmPsA==}
-
-  '@txfence/mcp@0.1.2':
-    resolution: {integrity: sha512-ugZZz53RVABEdep1glT9lbVWEkodwiNpah3gmNRiyp7PW5+3Byc+5g82ecMP4465nLNx+7TCz/6/LZl/AABLZw==}
-    hasBin: true
-
-  '@txfence/monitor@0.1.2':
-    resolution: {integrity: sha512-K9hRXcSu6fuM5LTk6lG4IZuU1X4HTcyfKOYD38lAAhD2hHAsnenagZKFvCn7tuE0o4zj7J7WAp45tdl0WA6edQ==}
-
-  '@txfence/provenance@0.1.2':
-    resolution: {integrity: sha512-77mg49UoCzzbvqB+Coqn8xW9ykxB6Q5XSI9kIqf208SW0ApOm6c0pTX4jCYzmTRK+4J1cKhbXhgRQIPxNjRT8g==}
-
-  '@txfence/verify@0.1.2':
-    resolution: {integrity: sha512-3Vt6e/bAGoevY+WFoaMNzrJ4oyNCKlAHbfvGJ546vUchYFQE1seVcfBfMUy/u3BxQDQkAKs1uZ09hB5Sg9qh2g==}
-
   '@tybys/wasm-util@0.10.1':
     resolution: {integrity: sha512-9tTaPJLSiejZKx+Bmog4uSubteqTvFrVrURwkmHixBo0G4seD0zUxp98E1DzUBJxLQ3NPwXrGKDiVjwx/DpPsg==}
 
@@ -2482,6 +2517,9 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
+
+  command-exists@1.2.10:
+    resolution: {integrity: sha512-qPRJhebRvgRYPX/XKYl+s0Em7+uu6uoXC9t/FALyVpfKuuIOi+bQp2Pb4mm0rZEWSUAMTqwjun5pFHVObG7qKA==}
 
   commander@12.1.0:
     resolution: {integrity: sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA==}
@@ -3396,6 +3434,9 @@ packages:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
     engines: {node: '>=10'}
 
+  js-sha3@0.8.0:
+    resolution: {integrity: sha512-gF1cRrHhIzNfToc802P800N8PpXS+evLLXfsVpowqmAFR9uwbi89WvXg2QspOmXL8QL86J4T1EpFu+yUkwJY3Q==}
+
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
@@ -3643,6 +3684,10 @@ packages:
   media-typer@1.1.0:
     resolution: {integrity: sha512-aisnrDP4GNe06UcKFnV5bfMNPBUw4jsLGaWwWfnH3v02GnBuXX2MCVn5RbrWo0j3pczUilYblq7fQ7Nw2t5XKw==}
     engines: {node: '>= 0.8'}
+
+  memorystream@0.3.1:
+    resolution: {integrity: sha512-S3UwM3yj5mtUSEfP41UZmt/0SCoVYUcU1rkXv+BQ5Ig8ndL4sPoJNBUJERafdPb5jjHJGuMgytgKvKIf58XNBw==}
+    engines: {node: '>= 0.10.0'}
 
   merge-descriptors@2.0.0:
     resolution: {integrity: sha512-Snk314V5ayFLhp3fkUREub6WtjBfPdCPY1Ln8/8munuLuiYhsABgBVWsozAG+MWMbVEvcdcpbi9R7ww22l9Q3g==}
@@ -3947,6 +3992,10 @@ packages:
 
   oniguruma-to-es@4.3.6:
     resolution: {integrity: sha512-csuQ9x3Yr0cEIs/Zgx/OEt9iBw9vqIunAPQkx19R/fiMq2oGVTgcMqO/V3Ybqefr1TBvosI6jU539ksaBULJyA==}
+
+  os-tmpdir@1.0.2:
+    resolution: {integrity: sha512-D2FR03Vir7FIu45XBY20mTb+/ZSWB00sjU9jdQXt83gDrI4Ztz5Fs7/yy74g2N5SVQY4xY1qDr4rNddwYRVX0g==}
+    engines: {node: '>=0.10.0'}
 
   outdent@0.5.0:
     resolution: {integrity: sha512-/jHxFIzoMXdqPzTaCpFzAAWhpkSjZPF4Vsn6jAfNpmbH/ymsmd7Qc6VE9BGn0L6YMj6uwpQLxCECpus4ukKS9Q==}
@@ -4443,6 +4492,10 @@ packages:
   scroll-into-view-if-needed@3.1.0:
     resolution: {integrity: sha512-49oNpRjWRvnU8NyGVmUaYG4jtTkNonFZI86MmGRDqBphEK2EXT9gdEUoQPZhuBM8yWHxCWbobltqYO5M4XrUvQ==}
 
+  semver@5.7.3:
+    resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
+    hasBin: true
+
   semver@7.7.4:
     resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
     engines: {node: '>=10'}
@@ -4521,6 +4574,11 @@ packages:
   slash@5.1.0:
     resolution: {integrity: sha512-ZA6oR3T/pEyuqwMgAKT0/hAv8oAXckzbkmR0UkUosQ+Mc4RxGoJkRmwHgHufaenlyAgE1Mxgpdcrf75y6XcnDg==}
     engines: {node: '>=14.16'}
+
+  solc@0.8.30:
+    resolution: {integrity: sha512-9Srk/gndtBmoUbg4CE6ypAzPQlElv8ntbnl6SigUBAzgXKn35v87sj04uZeoZWjtDkdzT0qKFcIo/wl63UMxdw==}
+    engines: {node: '>=12.0.0'}
+    hasBin: true
 
   source-map-js@1.2.1:
     resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
@@ -4683,6 +4741,10 @@ packages:
   title@4.0.1:
     resolution: {integrity: sha512-xRnPkJx9nvE5MF6LkB5e8QJjE2FW8269wTu/LQdf7zZqBgPly0QJPf/CWAo7srj5so4yXfoLEdCFgurlpi47zg==}
     hasBin: true
+
+  tmp@0.0.33:
+    resolution: {integrity: sha512-jRCJlojKnZ3addtTOjdIqoRuPEKBvNXcGYqzO6zWZX8KfKEpnGY5jfggJQ3EjKuu8D4bJRr0y+cYJFmYbImXGw==}
+    engines: {node: '>=0.6.0'}
 
   to-regex-range@5.0.1:
     resolution: {integrity: sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==}
@@ -5511,6 +5573,29 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
+  '@foundry-rs/anvil-darwin-amd64@1.7.1':
+    optional: true
+
+  '@foundry-rs/anvil-darwin-arm64@1.7.1':
+    optional: true
+
+  '@foundry-rs/anvil-linux-amd64@1.7.1':
+    optional: true
+
+  '@foundry-rs/anvil-linux-arm64@1.7.1':
+    optional: true
+
+  '@foundry-rs/anvil-win32-amd64@1.7.1':
+    optional: true
+
+  '@foundry-rs/anvil@1.7.1':
+    optionalDependencies:
+      '@foundry-rs/anvil-darwin-amd64': 1.7.1
+      '@foundry-rs/anvil-darwin-arm64': 1.7.1
+      '@foundry-rs/anvil-linux-amd64': 1.7.1
+      '@foundry-rs/anvil-linux-arm64': 1.7.1
+      '@foundry-rs/anvil-win32-amd64': 1.7.1
+
   '@headlessui/react@2.2.10(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
       '@floating-ui/react': 0.26.28(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
@@ -5739,6 +5824,28 @@ snapshots:
       raw-body: 3.0.2
       zod: 3.25.76
       zod-to-json-schema: 3.25.2(zod@3.25.76)
+    transitivePeerDependencies:
+      - supports-color
+
+  '@modelcontextprotocol/sdk@1.29.0(zod@4.4.3)':
+    dependencies:
+      '@hono/node-server': 1.19.14(hono@4.12.16)
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      content-type: 1.0.5
+      cors: 2.8.6
+      cross-spawn: 7.0.6
+      eventsource: 3.0.7
+      eventsource-parser: 3.0.8
+      express: 5.2.1
+      express-rate-limit: 8.5.0(express@5.2.1)
+      hono: 4.12.16
+      jose: 6.2.3
+      json-schema-typed: 8.0.2
+      pkce-challenge: 5.0.1
+      raw-body: 3.0.2
+      zod: 4.4.3
+      zod-to-json-schema: 3.25.2(zod@4.4.3)
     transitivePeerDependencies:
       - supports-color
 
@@ -6679,77 +6786,6 @@ snapshots:
 
   '@tweenjs/tween.js@23.1.3': {}
 
-  '@txfence/audit@0.1.2':
-    dependencies:
-      '@txfence/core': 0.1.2
-
-  '@txfence/core@0.1.2': {}
-
-  '@txfence/evm@0.1.2(typescript@6.0.3)':
-    dependencies:
-      '@txfence/core': 0.1.2
-      viem: 2.48.8(typescript@6.0.3)
-    transitivePeerDependencies:
-      - bufferutil
-      - typescript
-      - utf-8-validate
-      - zod
-
-  '@txfence/evm@0.1.2(typescript@6.0.3)(zod@3.25.76)':
-    dependencies:
-      '@txfence/core': 0.1.2
-      viem: 2.48.8(typescript@6.0.3)(zod@3.25.76)
-    transitivePeerDependencies:
-      - bufferutil
-      - typescript
-      - utf-8-validate
-      - zod
-
-  '@txfence/evm@0.1.2(typescript@6.0.3)(zod@4.4.3)':
-    dependencies:
-      '@txfence/core': 0.1.2
-      viem: 2.48.8(typescript@6.0.3)(zod@4.4.3)
-    transitivePeerDependencies:
-      - bufferutil
-      - typescript
-      - utf-8-validate
-      - zod
-
-  '@txfence/mcp@0.1.2(typescript@6.0.3)':
-    dependencies:
-      '@modelcontextprotocol/sdk': 1.29.0(zod@3.25.76)
-      '@txfence/audit': 0.1.2
-      '@txfence/core': 0.1.2
-      '@txfence/evm': 0.1.2(typescript@6.0.3)(zod@3.25.76)
-      tsx: 4.21.0
-      viem: 2.48.8(typescript@6.0.3)(zod@3.25.76)
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - bufferutil
-      - supports-color
-      - typescript
-      - utf-8-validate
-
-  '@txfence/monitor@0.1.2(typescript@6.0.3)':
-    dependencies:
-      '@txfence/core': 0.1.2
-      '@txfence/evm': 0.1.2(typescript@6.0.3)
-      viem: 2.48.8(typescript@6.0.3)
-    transitivePeerDependencies:
-      - bufferutil
-      - typescript
-      - utf-8-validate
-      - zod
-
-  '@txfence/provenance@0.1.2':
-    dependencies:
-      '@txfence/core': 0.1.2
-
-  '@txfence/verify@0.1.2':
-    dependencies:
-      '@txfence/core': 0.1.2
-
   '@tybys/wasm-util@0.10.1':
     dependencies:
       tslib: 2.8.1
@@ -6759,7 +6795,7 @@ snapshots:
 
   '@types/better-sqlite3@7.6.13':
     dependencies:
-      '@types/node': 25.6.0
+      '@types/node': 22.19.19
 
   '@types/chai@5.2.3':
     dependencies:
@@ -6930,10 +6966,11 @@ snapshots:
   '@types/node@25.6.0':
     dependencies:
       undici-types: 7.19.2
+    optional: true
 
   '@types/pg@8.20.0':
     dependencies:
-      '@types/node': 25.6.0
+      '@types/node': 22.19.19
       pg-protocol: 1.13.0
       pg-types: 2.2.0
 
@@ -7007,6 +7044,14 @@ snapshots:
     optionalDependencies:
       vite: 8.0.10(@types/node@20.19.39)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4)
 
+  '@vitest/mocker@4.1.5(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))':
+    dependencies:
+      '@vitest/spy': 4.1.5
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4)
+
   '@vitest/mocker@4.1.5(vite@8.0.10(@types/node@25.6.0)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))':
     dependencies:
       '@vitest/spy': 4.1.5
@@ -7040,10 +7085,6 @@ snapshots:
       tinyrainbow: 3.1.0
 
   '@xmldom/xmldom@0.9.10': {}
-
-  abitype@1.2.3(typescript@6.0.3):
-    optionalDependencies:
-      typescript: 6.0.3
 
   abitype@1.2.3(typescript@6.0.3)(zod@3.25.76):
     optionalDependencies:
@@ -7281,6 +7322,8 @@ snapshots:
       delayed-stream: 1.0.0
 
   comma-separated-tokens@2.0.3: {}
+
+  command-exists@1.2.10: {}
 
   commander@12.1.0: {}
 
@@ -8368,6 +8411,8 @@ snapshots:
 
   joycon@3.1.1: {}
 
+  js-sha3@0.8.0: {}
+
   js-tokens@4.0.0: {}
 
   js-yaml@3.14.2:
@@ -8720,6 +8765,8 @@ snapshots:
       '@types/mdast': 4.0.4
 
   media-typer@1.1.0: {}
+
+  memorystream@0.3.1: {}
 
   merge-descriptors@2.0.0: {}
 
@@ -9246,22 +9293,9 @@ snapshots:
       regex: 6.1.0
       regex-recursion: 6.0.2
 
-  outdent@0.5.0: {}
+  os-tmpdir@1.0.2: {}
 
-  ox@0.14.20(typescript@6.0.3):
-    dependencies:
-      '@adraffy/ens-normalize': 1.11.1
-      '@noble/ciphers': 1.3.0
-      '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
-      '@scure/bip32': 1.7.0
-      '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@6.0.3)
-      eventemitter3: 5.0.1
-    optionalDependencies:
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - zod
+  outdent@0.5.0: {}
 
   ox@0.14.20(typescript@6.0.3)(zod@3.25.76):
     dependencies:
@@ -9489,7 +9523,7 @@ snapshots:
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.1
       '@types/long': 4.0.2
-      '@types/node': 25.6.0
+      '@types/node': 22.19.19
       long: 4.0.0
 
   proxy-addr@2.0.7:
@@ -9921,6 +9955,8 @@ snapshots:
     dependencies:
       compute-scroll-into-view: 3.1.1
 
+  semver@5.7.3: {}
+
   semver@7.7.4: {}
 
   send@1.2.1:
@@ -10060,6 +10096,18 @@ snapshots:
   slash@3.0.0: {}
 
   slash@5.1.0: {}
+
+  solc@0.8.30:
+    dependencies:
+      command-exists: 1.2.10
+      commander: 8.3.0
+      follow-redirects: 1.16.0
+      js-sha3: 0.8.0
+      memorystream: 0.3.1
+      semver: 5.7.3
+      tmp: 0.0.33
+    transitivePeerDependencies:
+      - debug
 
   source-map-js@1.2.1: {}
 
@@ -10203,6 +10251,10 @@ snapshots:
       chalk: 5.6.2
       clipboardy: 4.0.0
 
+  tmp@0.0.33:
+    dependencies:
+      os-tmpdir: 1.0.2
+
   to-regex-range@5.0.1:
     dependencies:
       is-number: 7.0.0
@@ -10300,7 +10352,8 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  undici-types@7.19.2: {}
+  undici-types@7.19.2:
+    optional: true
 
   undici-types@8.2.0: {}
 
@@ -10402,23 +10455,6 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  viem@2.48.8(typescript@6.0.3):
-    dependencies:
-      '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
-      '@scure/bip32': 1.7.0
-      '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@6.0.3)
-      isows: 1.0.7(ws@8.18.3)
-      ox: 0.14.20(typescript@6.0.3)
-      ws: 8.18.3
-    optionalDependencies:
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-      - zod
-
   viem@2.48.8(typescript@6.0.3)(zod@3.25.76):
     dependencies:
       '@noble/curves': 1.9.1
@@ -10468,6 +10504,21 @@ snapshots:
       tsx: 4.21.0
       yaml: 2.8.4
 
+  vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4):
+    dependencies:
+      lightningcss: 1.32.0
+      picomatch: 4.0.4
+      postcss: 8.5.13
+      rolldown: 1.0.0-rc.17
+      tinyglobby: 0.2.16
+    optionalDependencies:
+      '@types/node': 22.19.19
+      esbuild: 0.27.7
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      tsx: 4.21.0
+      yaml: 2.8.4
+
   vite@8.0.10(@types/node@25.6.0)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4):
     dependencies:
       lightningcss: 1.32.0
@@ -10507,6 +10558,34 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 20.19.39
+      jsdom: 24.1.3
+    transitivePeerDependencies:
+      - msw
+
+  vitest@4.1.5(@types/node@22.19.19)(jsdom@24.1.3)(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4)):
+    dependencies:
+      '@vitest/expect': 4.1.5
+      '@vitest/mocker': 4.1.5(vite@8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4))
+      '@vitest/pretty-format': 4.1.5
+      '@vitest/runner': 4.1.5
+      '@vitest/snapshot': 4.1.5
+      '@vitest/spy': 4.1.5
+      '@vitest/utils': 4.1.5
+      es-module-lexer: 2.1.0
+      expect-type: 1.3.0
+      magic-string: 0.30.21
+      obug: 2.1.1
+      pathe: 2.0.3
+      picomatch: 4.0.4
+      std-env: 4.1.0
+      tinybench: 2.9.0
+      tinyexec: 1.1.2
+      tinyglobby: 0.2.16
+      tinyrainbow: 3.1.0
+      vite: 8.0.10(@types/node@22.19.19)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.8.4)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@types/node': 22.19.19
       jsdom: 24.1.3
     transitivePeerDependencies:
       - msw
@@ -10619,12 +10698,15 @@ snapshots:
     dependencies:
       zod: 3.25.76
 
+  zod-to-json-schema@3.25.2(zod@4.4.3):
+    dependencies:
+      zod: 4.4.3
+
   zod@3.25.76: {}
 
   zod@4.3.6: {}
 
-  zod@4.4.3:
-    optional: true
+  zod@4.4.3: {}
 
   zustand@5.0.13(@types/react@19.2.15)(react@19.2.6)(use-sync-external-store@1.6.0(react@19.2.6)):
     optionalDependencies:
