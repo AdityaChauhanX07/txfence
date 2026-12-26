@@ -79,5 +79,5 @@ export function createMemoryEventStore(options?: {
     return filtered.slice(-n).reverse()
   }
 
-  return { record, query, prune, recent, retentionMs: maxWindowMs }
+  return { record, query, prune, recent, retentionMs: maxWindowMs, scope: 'process' }
 }

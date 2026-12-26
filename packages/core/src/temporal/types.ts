@@ -59,6 +59,9 @@ export type EventStore = {
   ) => PipelineEvent[]
   // How long events are kept. Rules that look back further cannot work.
   retentionMs?: number
+  // 'process': the events live in this process only. 'shared': other processes and
+  // later runs see them too.
+  scope?: 'process' | 'shared'
 }
 
 export type TemporalConsequence =

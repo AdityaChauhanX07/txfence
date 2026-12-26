@@ -18,7 +18,6 @@ import type {
 } from '../types/receipt.js'
 import type { SimulationResult } from '../types/simulation.js'
 import type { SignedTransaction } from '../types/transaction.js'
-import { NonceChangedError } from './adapter.js'
 import { buildApprovalRequest, waitForDecision } from './approve.js'
 import { assess } from './assess.js'
 import type { Assessment } from './assess.js'
@@ -171,7 +170,8 @@ async function execute(
       try {
         signed = await adapter.sign(transaction, signer, context)
       } catch (error) {
-        return error instanceof NonceChangedError
+        // By name, because the adapter can come from another copy of this package.
+        return error instanceof Error && error.name === 'NonceChangedError'
           ? failed('nonce_changed', error.message)
           : failed('signing_failed', describeError(error))
       }

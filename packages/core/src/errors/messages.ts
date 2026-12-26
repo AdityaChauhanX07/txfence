@@ -24,7 +24,7 @@ export function getPolicyRejectionMessage(reason: PolicyRejectionReason, bound: 
       return 'the action contains an amount that is not a positive number of base units'
 
     case 'chain_not_allowed':
-      return `action targets chain "${action.chain}" which is not in the allowed chains: [${policy.chains.join(', ')}]`
+      return `action targets chain "${action.chain}" which is not in the allowed chains: [${policy.chains.join(', ')}]. Add it to "chains" in the policy`
 
     case 'chain_id_mismatch':
       return `chain ID mismatch: the RPC endpoint for "${action.chain}" is connected to a different chain`
@@ -45,7 +45,8 @@ export function getPolicyRejectionMessage(reason: PolicyRejectionReason, bound: 
       return `owner address mismatch for contract "${contract ?? 'used by this action'}": ownership may have been transferred`
 
     case 'recipient_not_allowed':
-      return 'the recipient or spender is not allowed. Add it to "allowedRecipients" in the policy'
+      return `${action.kind === 'transfer' ? action.to : 'the recipient or spender'} may not receive funds on ${action.chain}. ` +
+        'Add it to "allowedRecipients" in the policy'
 
     case 'token_not_listed':
       return `the action uses a token that is not listed for ${action.chain}. Add it to "tokens" in the policy`
@@ -60,7 +61,8 @@ export function getPolicyRejectionMessage(reason: PolicyRejectionReason, bound: 
       const limit = spend === undefined ? undefined : findLimit(policy.maxSpendPerTx, spend.token)
       return spend === undefined || limit === undefined
         ? 'the spend is more than the limit per transaction'
-        : `${describeAmount(spend)} is more than the limit of ${describeAmount(limit)} per transaction`
+        : `${describeAmount(spend)} is more than the limit of ${describeAmount(limit)} per transaction. ` +
+          'Spend less or raise "maxSpendPerTx" in the policy'
     }
 
     case 'undeclared_spend':
