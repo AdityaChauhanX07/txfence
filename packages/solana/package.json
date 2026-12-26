@@ -26,9 +26,13 @@
   },
   "dependencies": {
     "@solana/kit": "^6.8.0",
-    "@txfence/core": "0.1.2"
+    "@txfence/core": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^4.1.5"
-  }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true
 }

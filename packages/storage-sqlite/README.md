@@ -1,3 +1,5 @@
+> **Paused.** This package is not part of the 0.2.0 release. It has known problems and must not be used with real funds.
+
 # @txfence/storage-sqlite
 
 SQLite receipt storage backend for [txfence](https://github.com/AdityaChauhanX07/txfence). Ideal for local development and single-process staging environments — no database server required.

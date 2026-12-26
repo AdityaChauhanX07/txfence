@@ -1,3 +1,5 @@
+> **Paused.** This package is not part of the 0.2.0 release. It has known problems and must not be used with real funds.
+
 # @txfence/react
 
 React hooks for [txfence](https://github.com/AdityaChauhanX07/txfence). Build operator UIs and approval dashboards on top of an `Agent` without re-implementing the pipeline state machine in component code.

@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "Cryptographic provenance chains for txfence. Hash-chained records with Merkle proofs for tamper-evident transaction audit trails.",
   "type": "module",
-  "private": false,
+  "private": true,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,11 +25,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@txfence/core": "0.1.2"
+    "@txfence/core": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^4.1.5",
     "tsup": "^8.0.0",
     "@types/node": "^20.0.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

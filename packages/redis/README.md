@@ -1,3 +1,5 @@
+> **Paused.** This package is not part of the 0.2.0 release. It has known problems and must not be used with real funds.
+
 # @txfence/redis
 
 Redis-backed `CapLockProvider` for [txfence](https://github.com/AdityaChauhanX07/txfence). Drop-in replacement for `createMemoryCapLockProvider` when multiple agents need to coordinate against the same spending caps across processes or machines.

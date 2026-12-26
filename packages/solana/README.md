@@ -1,3 +1,5 @@
+> **Paused.** This package is not part of the 0.2.0 release. It has known problems and must not be used with real funds.
+
 # @txfence/solana
 
 Solana chain adapter for [txfence](https://github.com/AdityaChauhanX07/txfence). Simulation, transaction building, signing, and broadcast against Solana mainnet, devnet, and testnet.

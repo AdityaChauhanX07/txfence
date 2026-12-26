@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "SQLite receipt storage backend for txfence. No database server required — ideal for local development and single-process environments.",
   "type": "module",
-  "private": false,
+  "private": true,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,7 +25,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@txfence/core": "0.1.2",
+    "@txfence/core": "workspace:*",
     "better-sqlite3": "^9.4.3"
   },
   "devDependencies": {
@@ -35,5 +35,8 @@
   },
   "peerDependencies": {
     "better-sqlite3": "^9.4.3"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
