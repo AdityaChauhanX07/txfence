@@ -13,6 +13,13 @@ export const BUILT_IN_ASSETS: AssetDefinition[] = [
   { symbol: 'ETH', chain: 'optimism', address: 'native', decimals: 18, coingeckoId: 'ethereum' },
   { symbol: 'ETH', chain: 'base', address: 'native', decimals: 18, coingeckoId: 'ethereum' },
 
+  // ── Test networks, worth nothing ─────────────────────────────────────────
+  // USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
+  { symbol: 'ETH', chain: 'sepolia', address: 'native', decimals: 18 },
+  { symbol: 'USDC', chain: 'sepolia', address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', decimals: 6 },
+  { symbol: 'ETH', chain: 'base-sepolia', address: 'native', decimals: 18 },
+  { symbol: 'USDC', chain: 'base-sepolia', address: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', decimals: 6 },
+
   // ── Ethereum ─────────────────────────────────────────────────────────────
   {
     symbol: 'USDC',

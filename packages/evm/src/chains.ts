@@ -1,13 +1,15 @@
 import type { ChainId } from '@txfence/core'
 import { createPublicClient, http } from 'viem'
 import type { Chain, PublicClient } from 'viem'
-import { arbitrum, base, mainnet, optimism } from 'viem/chains'
+import { arbitrum, base, baseSepolia, mainnet, optimism, sepolia } from 'viem/chains'
 
 const viemChains: Record<ChainId, Chain> = {
   ethereum: mainnet,
   arbitrum,
   optimism,
   base,
+  sepolia,
+  'base-sepolia': baseSepolia,
 }
 
 export function getViemChain(chainId: ChainId): Chain {

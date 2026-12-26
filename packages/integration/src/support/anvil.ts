@@ -44,13 +44,13 @@ export type Anvil = {
   stop: () => Promise<void>
 }
 
-// Chain id 1 so that the local chain can stand in for "ethereum".
-export async function startAnvil(args: string[] = []): Promise<Anvil> {
+// Chain id 1 unless something else is given, so that it can stand in for "ethereum".
+export async function startAnvil(args: string[] = [], chainId = 1): Promise<Anvil> {
   const port = await freePort()
   const rpcUrl = `http://127.0.0.1:${port}`
   const child: ChildProcess = spawn(
     anvilBinary(),
-    ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '1', '--silent', ...args],
+    ['--host', '127.0.0.1', '--port', String(port), '--chain-id', String(chainId), '--silent', ...args],
     { stdio: 'ignore' },
   )
   let failure: Error | undefined

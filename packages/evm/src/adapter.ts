@@ -13,8 +13,8 @@ export type EvmAdapterOptions = {
   mev?: MevProtectionConfig
 }
 
-// One adapter works for ethereum, arbitrum, optimism and base. The RPC endpoint has
-// to support eth_simulateV1.
+// One adapter works for every chain in CHAIN_IDS. The RPC endpoint has to support
+// eth_simulateV1.
 export function createEvmAdapter({ tenderly, mev }: EvmAdapterOptions = {}): ChainAdapter {
   return {
     prepare: prepareTransaction,

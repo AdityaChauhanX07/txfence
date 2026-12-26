@@ -2,7 +2,8 @@ import type { CapConfig } from '../caps/provider.js'
 import type { MevProtectionMode } from './mev.js'
 import type { TemporalRule } from '../temporal/types.js'
 
-export const CHAIN_IDS = ['ethereum', 'arbitrum', 'optimism', 'base'] as const
+// The last two are test networks. Their coins and tokens are worth nothing.
+export const CHAIN_IDS = ['ethereum', 'arbitrum', 'optimism', 'base', 'sepolia', 'base-sepolia'] as const
 
 export type ChainId = (typeof CHAIN_IDS)[number]
 

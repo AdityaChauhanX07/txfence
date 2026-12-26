@@ -1,4 +1,4 @@
-import { NonceChangedError } from '@txfence/core'
+import { CHAIN_IDS, NonceChangedError } from '@txfence/core'
 import type { AdapterContext, PreparedTransaction, Signer, SimulationResult } from '@txfence/core'
 import { keccak256 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
@@ -51,8 +51,8 @@ beforeEach(() => { requests.length = 0 })
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('chains', () => {
-  it('knows the four supported chains only', () => {
-    expect(['ethereum', 'arbitrum', 'optimism', 'base'].map(c => getViemChain(c as 'base').id)).toEqual([1, 42161, 10, 8453])
+  it('knows the supported chains only', () => {
+    expect(CHAIN_IDS.map(c => getViemChain(c).id)).toEqual([1, 42161, 10, 8453, 11155111, 84532])
     expect(() => getViemChain('solana' as 'base')).toThrow('not supported')
     expect(() => getViemChain('toString' as 'base')).toThrow('not supported')
   })

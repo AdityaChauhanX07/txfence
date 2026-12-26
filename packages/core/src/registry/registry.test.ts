@@ -14,6 +14,18 @@ describe('createRegistry — asset lookup', () => {
     expect(usdc?.address).toMatch(/^0x[0-9a-fA-F]{40}$/)
   })
 
+  // https://developers.circle.com/stablecoins/usdc-contract-addresses
+  it.each([
+    ['ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
+    ['base', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'],
+    ['optimism', '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85'],
+    ['arbitrum', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'],
+    ['sepolia', '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'],
+    ['base-sepolia', '0x036CbD53842c5426634e7929541eC2318f3dCF7e'],
+  ] as const)('has the USDC address that Circle publishes for %s', (chain, address) => {
+    expect(createRegistry().getAsset('USDC', chain)).toMatchObject({ address, decimals: 6 })
+  })
+
   it('is case-insensitive for symbol lookup', () => {
     const registry = createRegistry()
     const lower = registry.getAsset('usdc', 'ethereum')

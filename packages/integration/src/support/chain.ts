@@ -1,5 +1,5 @@
 import { createPublicClient, createWalletClient, http, parseUnits } from 'viem'
-import type { Hex } from 'viem'
+import type { Chain, Hex } from 'viem'
 import { mainnet } from 'viem/chains'
 import { privateKeyToAccount } from 'viem/accounts'
 import { inject } from 'vitest'
@@ -24,12 +24,12 @@ export const eth = (value: string): bigint => parseUnits(value, 18)
 
 export type TestChain = Awaited<ReturnType<typeof startTestChain>>
 
-export async function startTestChain(args: string[] = []) {
-  const anvil = await startAnvil(args)
+export async function startTestChain(network: Chain = mainnet) {
+  const anvil = await startAnvil([], network.id)
   const artifacts = inject('artifacts')
   const transport = http(anvil.rpcUrl)
-  const publicClient = createPublicClient({ chain: mainnet, transport, pollingInterval: 50 })
-  const wallet = createWalletClient({ account: OPERATOR, chain: mainnet, transport })
+  const publicClient = createPublicClient({ chain: network, transport, pollingInterval: 50 })
+  const wallet = createWalletClient({ account: OPERATOR, chain: network, transport })
 
   async function deploy(name: string, constructorArgs: unknown[] = []): Promise<Hex> {
     const artifact = artifacts[name]
@@ -93,7 +93,7 @@ export async function startTestChain(args: string[] = []) {
     },
     // Sets an allowance directly from the agent wallet, outside txfence.
     approveAsAgent: async (token: Hex, spender: Hex, amount: bigint) => {
-      const hash = await createWalletClient({ account: privateKeyToAccount(KEYS[0]), chain: mainnet, transport })
+      const hash = await createWalletClient({ account: privateKeyToAccount(KEYS[0]), chain: network, transport })
         .writeContract({ address: token, abi: artifacts['TestToken']!.abi, functionName: 'approve', args: [spender, amount] })
       await publicClient.waitForTransactionReceipt({ hash })
     },
