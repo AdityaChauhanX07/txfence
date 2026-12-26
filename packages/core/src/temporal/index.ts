@@ -9,4 +9,5 @@ export type {
   TemporalRule,
   TemporalConsequence,
   TemporalEvaluationResult,
+  TriggeredRule,
 } from './types.js'

@@ -1,15 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { evaluateTemporalRules } from './evaluate.js'
 import { createMemoryEventStore } from './store.js'
+import { makeCall, makeTransfer, ROUTER, eth, usdc } from '../testing/fixtures.js'
 import type { TemporalRule, PipelineEvent } from './types.js'
-import type { TransferAction } from '../types/action.js'
 
-const transferAction: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount: 1000n, decimals: 6 },
-  to: '0x0000000000000000000000000000000000000001',
-}
+const spends = [usdc(1000n)]
 
 function makeEvent(overrides?: Partial<PipelineEvent>): PipelineEvent {
   return {
@@ -17,9 +12,9 @@ function makeEvent(overrides?: Partial<PipelineEvent>): PipelineEvent {
     timestamp: Date.now(),
     agentId: 'agent-1',
     chain: 'ethereum',
-    action: transferAction,
+    action: makeTransfer(usdc(1000n)),
     outcome: { status: 'success' },
-    spendAmount: 1000n,
+    spends,
     ...overrides,
   }
 }
@@ -27,7 +22,7 @@ function makeEvent(overrides?: Partial<PipelineEvent>): PipelineEvent {
 describe('evaluateTemporalRules — no rules', () => {
   it('returns not triggered for empty rules', () => {
     const store = createMemoryEventStore()
-    const result = evaluateTemporalRules([], store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules([], store, spends, 'agent-1')
     expect(result.triggered).toBe(false)
   })
 })
@@ -49,7 +44,7 @@ describe('simulation_failure_rate', () => {
         label: 'sim-failure-guard',
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
     expect(result.consequence?.kind).toBe('require_approval')
     expect(result.label).toBe('sim-failure-guard')
@@ -70,7 +65,7 @@ describe('simulation_failure_rate', () => {
         consequence: { kind: 'require_approval' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(false)
   })
 
@@ -89,7 +84,7 @@ describe('simulation_failure_rate', () => {
         consequence: { kind: 'reject' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(false)
   })
 })
@@ -97,13 +92,7 @@ describe('simulation_failure_rate', () => {
 describe('contract_call_frequency', () => {
   it('triggers when contract called too many times', () => {
     const store = createMemoryEventStore()
-    const contractAction = {
-      kind: 'contract_call' as const,
-      chain: 'ethereum' as const,
-      contract: '0xUNISWAP',
-      method: 'swap',
-      args: [],
-    }
+    const contractAction = makeCall()
     for (let i = 0; i < 5; i++) {
       store.record(makeEvent({ action: contractAction }))
     }
@@ -111,14 +100,14 @@ describe('contract_call_frequency', () => {
       {
         predicate: {
           kind: 'contract_call_frequency',
-          contractAddress: '0xUNISWAP',
+          contractAddress: ROUTER.toLowerCase(),
           windowMs: 600_000,
           threshold: 5,
         },
         consequence: { kind: 'flag_for_review' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
     expect(result.consequence?.kind).toBe('flag_for_review')
   })
@@ -135,7 +124,7 @@ describe('success_drought', () => {
         consequence: { kind: 'reject' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
   })
 
@@ -148,7 +137,7 @@ describe('success_drought', () => {
         consequence: { kind: 'reject' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(false)
   })
 })
@@ -157,7 +146,7 @@ describe('spend_velocity', () => {
   it('triggers when cumulative spend plus current exceeds limit', () => {
     const store = createMemoryEventStore()
     for (let i = 0; i < 4; i++) {
-      store.record(makeEvent({ outcome: { status: 'success' }, spendAmount: 1000n }))
+      store.record(makeEvent({ outcome: { status: 'success' }, spends: [usdc(1000n)] }))
     }
     const rules: TemporalRule[] = [
       {
@@ -170,14 +159,14 @@ describe('spend_velocity', () => {
         consequence: { kind: 'reject' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
-    expect(result.details).toContain('5000')
+    expect(result.details).toContain('0.005 USDC')
   })
 
   it('does not trigger below velocity limit', () => {
     const store = createMemoryEventStore()
-    store.record(makeEvent({ outcome: { status: 'success' }, spendAmount: 1000n }))
+    store.record(makeEvent({ outcome: { status: 'success' }, spends: [usdc(1000n)] }))
     const rules: TemporalRule[] = [
       {
         predicate: {
@@ -189,8 +178,29 @@ describe('spend_velocity', () => {
         consequence: { kind: 'reject' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(false)
+  })
+})
+
+describe('spend_velocity with other tokens and outcomes', () => {
+  const rules: TemporalRule[] = [{
+    predicate: { kind: 'spend_velocity', windowMs: 1_800_000, maxAmount: 1500n, token: 'USDC' },
+    consequence: { kind: 'reject' },
+  }]
+
+  it('adds only amounts of the same token', () => {
+    const store = createMemoryEventStore()
+    store.record(makeEvent({ spends: [eth(10n ** 18n)] }))
+    expect(evaluateTemporalRules(rules, store, spends, 'agent-1').triggered).toBe(false)
+  })
+
+  it('counts an unknown outcome, and not a reverted one', () => {
+    const store = createMemoryEventStore()
+    store.record(makeEvent({ outcome: { status: 'reverted' } }))
+    expect(evaluateTemporalRules(rules, store, spends, 'agent-1').triggered).toBe(false)
+    store.record(makeEvent({ outcome: { status: 'unknown' } }))
+    expect(evaluateTemporalRules(rules, store, spends, 'agent-1').triggered).toBe(true)
   })
 })
 
@@ -206,7 +216,7 @@ describe('consecutive_failures', () => {
         consequence: { kind: 'require_approval' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
   })
 
@@ -221,7 +231,7 @@ describe('consecutive_failures', () => {
         consequence: { kind: 'require_approval' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(false)
   })
 })
@@ -230,7 +240,7 @@ describe('approval_flood', () => {
   it('triggers when approval timeouts exceed threshold', () => {
     const store = createMemoryEventStore()
     for (let i = 0; i < 3; i++) {
-      store.record(makeEvent({ outcome: { status: 'approval_timeout' } }))
+      store.record(makeEvent({ outcome: { status: i === 0 ? 'approval_rejected' : 'approval_timeout' } }))
     }
     const rules: TemporalRule[] = [
       {
@@ -238,13 +248,13 @@ describe('approval_flood', () => {
         consequence: { kind: 'reject' },
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
   })
 })
 
 describe('rule ordering', () => {
-  it('returns first triggered rule', () => {
+  it('lets the strongest rule win and reports all of them', () => {
     const store = createMemoryEventStore()
     store.record(makeEvent({ outcome: { status: 'simulation_failed' } }))
     store.record(makeEvent({ outcome: { status: 'simulation_failed' } }))
@@ -269,8 +279,9 @@ describe('rule ordering', () => {
         label: 'second-rule',
       },
     ]
-    const result = evaluateTemporalRules(rules, store, transferAction, 'agent-1')
+    const result = evaluateTemporalRules(rules, store, spends, 'agent-1')
     expect(result.triggered).toBe(true)
-    expect(result.label).toBe('first-rule')
+    expect(result.label).toBe('second-rule')
+    expect(result.all.map(r => r.label)).toEqual(['first-rule', 'second-rule'])
   })
 })

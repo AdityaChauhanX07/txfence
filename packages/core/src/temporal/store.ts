@@ -1,12 +1,7 @@
-// In-memory EventStore for temporal policy evaluation.
-// Maintains a sliding window of pipeline events.
-// Auto-prunes events older than the largest configured window
-// to prevent unbounded memory growth.
-//
-// For multi-agent distributed deployments, use the Redis-backed
-// EventStore in @txfence/redis (planned) — it shares the sliding
-// window across processes via sorted sets.
+// Keeps recent pipeline events in the memory of this process. A restart forgets
+// them, and agents in other processes do not see them.
 
+import { sameAddress } from '../address.js'
 import type { EventStore, PipelineEvent, EventFilter } from './types.js'
 
 export function createMemoryEventStore(options?: {
@@ -64,8 +59,9 @@ export function createMemoryEventStore(options?: {
       if (from !== undefined && e.timestamp < from) return false
       if (to !== undefined && e.timestamp > to) return false
       if (filter.contractAddress !== undefined) {
-        if (e.action.kind !== 'contract_call') return false
-        if (e.action.contract !== filter.contractAddress) return false
+        if (e.action.kind === 'transfer') return false
+        const called = e.action.kind === 'swap' ? e.action.via : e.action.contract
+        if (!sameAddress(called, filter.contractAddress)) return false
       }
       return true
     })
@@ -83,5 +79,5 @@ export function createMemoryEventStore(options?: {
     return filtered.slice(-n).reverse()
   }
 
-  return { record, query, prune, recent }
+  return { record, query, prune, recent, retentionMs: maxWindowMs }
 }

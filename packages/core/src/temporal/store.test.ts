@@ -15,7 +15,7 @@ function makeEvent(overrides?: Partial<PipelineEvent>): PipelineEvent {
       to: '0x0000000000000000000000000000000000000001',
     },
     outcome: { status: 'success' },
-    spendAmount: 1000n,
+    spends: [{ token: 'USDC', amount: 1000n, decimals: 6 }],
     ...overrides,
   }
 }
