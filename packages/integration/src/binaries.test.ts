@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { packageDir } from './support/programs.js'
 
 const run = promisify(execFile)
-const packageDir = (name: string) => fileURLToPath(new URL('../', import.meta.resolve(name)))
 
 describe('published programs (H1)', () => {
   it.each([

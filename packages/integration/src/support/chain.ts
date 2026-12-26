@@ -76,6 +76,15 @@ export async function startTestChain(args: string[] = []) {
     allowance: (token: Hex, owner: Hex, spender: Hex) => read<bigint>('TestToken', token, 'allowance', [owner, spender]),
     ethBalance: (owner: Hex) => publicClient.getBalance({ address: owner }),
     sentCount: (owner: Hex) => publicClient.getTransactionCount({ address: owner }),
+    // Puts a test token at a fixed address, for example that of the real USDC.
+    placeToken: async (address: Hex, decimals: number) => {
+      const model = await deploy('TestToken', ['USDC', decimals])
+      await anvil.rpc('anvil_setCode', [address, await publicClient.getCode({ address: model })])
+      for (let slot = 0; slot < 4; slot++) {
+        const key = `0x${slot.toString(16).padStart(64, '0')}` as const
+        await anvil.rpc('anvil_setStorageAt', [address, key, await publicClient.getStorageAt({ address: model, slot: key })])
+      }
+    },
     // Sets an allowance directly from the agent wallet, outside txfence.
     approveAsAgent: async (token: Hex, spender: Hex, amount: bigint) => {
       const hash = await createWalletClient({ account: privateKeyToAccount(KEYS[0]), chain: mainnet, transport })
