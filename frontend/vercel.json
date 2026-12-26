@@ -1,5 +1,52 @@
 {
   "installCommand": "cd .. && pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build",
-  "outputDirectory": ".next"
+  "outputDirectory": ".next",
+  "redirects": [
+    {
+      "source": "/docs/getting-started",
+      "destination": "/docs/guide",
+      "permanent": false
+    },
+    {
+      "source": "/docs/core-concepts",
+      "destination": "/docs/guide",
+      "permanent": false
+    },
+    {
+      "source": "/docs/architecture",
+      "destination": "/docs/design",
+      "permanent": false
+    },
+    {
+      "source": "/docs/api-reference/cli",
+      "destination": "/docs/cli",
+      "permanent": false
+    },
+    {
+      "source": "/docs/api-reference/mcp",
+      "destination": "/docs/mcp",
+      "permanent": false
+    },
+    {
+      "source": "/docs/api-reference",
+      "destination": "/docs/guide",
+      "permanent": false
+    },
+    {
+      "source": "/docs/api-reference/:page",
+      "destination": "/docs/guide",
+      "permanent": false
+    },
+    {
+      "source": "/docs/guides",
+      "destination": "/docs/guide",
+      "permanent": false
+    },
+    {
+      "source": "/docs/guides/:page",
+      "destination": "/docs/guide",
+      "permanent": false
+    }
+  ]
 }

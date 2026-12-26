@@ -42,14 +42,14 @@ const FOOTER_COLS = [
         mono: true,
       },
       {
-        label: "@txfence/solana",
-        href: "https://www.npmjs.com/package/@txfence/solana",
+        label: "@txfence/audit",
+        href: "https://www.npmjs.com/package/@txfence/audit",
         external: true,
         mono: true,
       },
       {
-        label: "@txfence/cosmos",
-        href: "https://www.npmjs.com/package/@txfence/cosmos",
+        label: "@txfence/mcp",
+        href: "https://www.npmjs.com/package/@txfence/mcp",
         external: true,
         mono: true,
       },

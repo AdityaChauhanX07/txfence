@@ -21,4 +21,4 @@ labels: bug
 - txfence version:
 - Node version:
 - OS:
-- Chain (EVM / Solana):
+- Chain (ethereum / arbitrum / optimism / base):

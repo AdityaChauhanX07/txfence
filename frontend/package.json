@@ -1,12 +1,14 @@
 {
   "name": "txfence-frontend",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-docs.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-docs.mjs",
     "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "start": "next start"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",
@@ -20,8 +22,7 @@
     "react-dom": "^19.3.1",
     "tailwind-merge": "^2.6.2",
     "tailwindcss": "^4.3.5",
-    "three": "^0.184.0",
-    "zod": "4.3.6"
+    "three": "^0.184.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
