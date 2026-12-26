@@ -8,9 +8,10 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -24,7 +25,7 @@
     "build": "tsup",
     "prepublishOnly": "pnpm run build",
     "clean": "rm -rf dist",
-    "start": "tsx src/index.ts",
+    "start": "node dist/bin.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -34,7 +35,6 @@
     "@txfence/core": "workspace:*",
     "@txfence/evm": "workspace:*",
     "tsx": "^4.21.0",
-    "viem": "^2.48.8",
     "zod": "^3.25.76"
   },
   "devDependencies": {

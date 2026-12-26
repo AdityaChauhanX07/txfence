@@ -1,2 +1,6 @@
-export { loadConfig, defineConfig, env, envOptional } from './config.js'
+export { loadConfig, defineConfig, env, envOptional, signerFromEnv } from './config.js'
 export type { TxfenceConfig } from './config.js'
+export { createConfiguredAgent } from './agent.js'
+export type { ConfiguredAgentOptions } from './agent.js'
+export { createServer, startServer } from './server.js'
+export { parseActions, parseIntent } from './schemas.js'
