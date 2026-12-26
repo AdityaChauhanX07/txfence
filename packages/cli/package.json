@@ -2,9 +2,8 @@
   "name": "@txfence/cli",
   "version": "0.1.2",
   "license": "MIT",
-  "description": "Command-line interface for txfence — simulation, policy checks, dry-runs, replay, intent execution, formal verification, and provenance.",
+  "description": "Command-line interface for txfence: policy checks, simulation, dry runs, submission, replay and intents.",
   "type": "module",
-  "private": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -26,21 +25,31 @@
     "prepublishOnly": "pnpm run build",
     "clean": "rm -rf dist",
     "start": "tsx src/index.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@txfence/audit": "0.1.2",
-    "@txfence/core": "0.1.2",
-    "@txfence/evm": "0.1.2",
-    "@txfence/mcp": "0.1.2",
-    "@txfence/provenance": "0.1.2",
-    "@txfence/verify": "0.1.2",
+    "@txfence/audit": "workspace:*",
+    "@txfence/core": "workspace:*",
+    "@txfence/evm": "workspace:*",
+    "@txfence/mcp": "workspace:*",
     "commander": "^12.0.0",
     "tsx": "^4.0.0",
     "viem": "^2.48.8"
   },
   "devDependencies": {
     "vitest": "^4.1.5",
-    "@types/node": "^20.0.0"
+    "@types/node": "^22.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdityaChauhanX07/txfence.git",
+    "directory": "packages/cli"
   }
 }

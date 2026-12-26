@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { TxfenceConfig } from './config.js'
+import { packageVersion } from './version.js'
 import { registerSimulateTool } from './tools/simulate.js'
 import { registerCheckPolicyTool } from './tools/check-policy.js'
 import { registerSubmitTool } from './tools/submit.js'
@@ -13,7 +14,7 @@ import { registerForkSimulateTool } from './tools/fork-simulate.js'
 import { registerReplayTool } from './tools/replay.js'
 
 export async function startServer(config: TxfenceConfig): Promise<void> {
-  const server = new McpServer({ name: 'txfence', version: '0.0.1' })
+  const server = new McpServer({ name: 'txfence', version: packageVersion })
 
   registerSimulateTool(server, config)
   registerCheckPolicyTool(server, config)
