@@ -1,6 +1,6 @@
 import type { Action } from '../types/action.js'
-import type { PolicyEvaluation, PolicyRejectionReason, ExecutionFailureReason, SuccessReceipt } from '../types/receipt.js'
-import type { ChainId } from '../types/policy.js'
+import type { PolicyEvaluation, PolicyRejectionReason, ExecutionFailureReason, SuccessReceipt, UnknownOutcomeReason } from '../types/receipt.js'
+import type { ChainId, TokenAmount } from '../types/policy.js'
 import type { CapWarningEvent } from '../caps/provider.js'
 
 export type NotificationEvent =
@@ -9,8 +9,8 @@ export type NotificationEvent =
       action: Action
       requestedAt: number
       expiresAt: number
-      thresholdAmount: bigint
-      thresholdToken: string
+      reasons: string[]
+      spends: TokenAmount[]
     }
   | {
       kind: 'approval_decision'
@@ -29,9 +29,28 @@ export type NotificationEvent =
       receipt: SuccessReceipt
     }
   | {
+      // Nothing was sent.
       kind: 'execution_failed'
       action: Action
       reason: ExecutionFailureReason
+    }
+  | {
+      kind: 'execution_reverted'
+      action: Action
+      txHash: string
+    }
+  | {
+      // The transaction was sent. Whether it worked is not known.
+      kind: 'execution_unknown'
+      action: Action
+      txHash: string
+      reason: UnknownOutcomeReason
+    }
+  | {
+      // A temporal rule asked for a review. The transaction was not stopped.
+      kind: 'flagged_for_review'
+      action: Action
+      rules: Array<{ label: string; details: string }>
     }
   | {
       kind: 'cap_warning'

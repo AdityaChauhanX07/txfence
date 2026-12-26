@@ -1,84 +1,52 @@
-import type { Action } from '../types/action.js'
+import { findLimit, NATIVE, tokensOn } from '../tokens.js'
+import type { Action, SwapAction } from '../types/action.js'
 import type { Policy } from '../types/policy.js'
 
+const UNKNOWN_ADDRESS = '0x00000000000000000000000000000000DeaDBeef'
+
+// A set of typical actions at and around the limits of a policy, to compare it with
+// another one. They are never sent.
 export function createTestActions(policy: Policy): Array<{ action: Action }> {
-  const actions: Array<{ action: Action }> = []
+  const actions: Action[] = []
 
   for (const chain of policy.chains) {
-    actions.push({
-      action: {
-        kind: 'transfer',
-        chain,
-        token: {
-          token: policy.maxSpendPerTx.token,
-          amount: policy.maxSpendPerTx.amount,
-          decimals: policy.maxSpendPerTx.decimals,
-        },
-        to: '0x0000000000000000000000000000000000000001',
-      },
-    })
+    const recipient = policy.allowedRecipients === 'any'
+      ? undefined
+      : policy.allowedRecipients?.find(r => r.chain === chain)?.address
+    const contracts = policy.allowedContracts.filter(c => c.chain === chain)
+    const tokens = tokensOn(policy, chain)
 
-    actions.push({
-      action: {
-        kind: 'transfer',
-        chain,
-        token: {
-          token: policy.maxSpendPerTx.token,
-          amount: policy.maxSpendPerTx.amount + 1n,
-          decimals: policy.maxSpendPerTx.decimals,
-        },
-        to: '0x0000000000000000000000000000000000000001',
-      },
-    })
+    for (const { symbol, decimals, address } of tokens) {
+      const limit = findLimit(policy.maxSpendPerTx, symbol)?.amount
+      const amount = (value: bigint) => ({ token: symbol, amount: value, decimals })
+      const transfer = (value: bigint, to: string): Action => ({ kind: 'transfer', chain, token: amount(value), to })
+      const to = recipient ?? UNKNOWN_ADDRESS
 
-    for (const entry of policy.allowedContracts.filter(c => c.chain === chain)) {
-      actions.push({
-        action: {
-          kind: 'swap',
-          chain,
-          from: {
-            token: policy.maxSpendPerTx.token,
-            amount: policy.maxSpendPerTx.amount / 2n,
-            decimals: policy.maxSpendPerTx.decimals,
-          },
-          to: 'ETH',
-          via: entry.address,
-          maxSlippage: 50,
-        },
+      if (limit === undefined || limit < 2n) {
+        actions.push(transfer(1n, to))
+        continue
+      }
+
+      const output = tokens.find(t => t.symbol !== symbol)?.symbol ?? (address === NATIVE ? 'WETH' : 'ETH')
+      const swap = (via: string, maxSlippage = 50): SwapAction => ({
+        kind: 'swap',
+        chain,
+        from: amount(limit / 2n),
+        to: output,
+        via,
+        maxSlippage,
+        calldata: '0x00000000',
       })
+
+      actions.push(
+        transfer(limit, to),
+        transfer(limit + 1n, to),
+        transfer(1n, UNKNOWN_ADDRESS),
+        ...contracts.map(c => swap(c.address)),
+        swap(UNKNOWN_ADDRESS),
+        swap(contracts[0]?.address ?? UNKNOWN_ADDRESS, 0),
+      )
     }
-
-    actions.push({
-      action: {
-        kind: 'swap',
-        chain,
-        from: {
-          token: policy.maxSpendPerTx.token,
-          amount: policy.maxSpendPerTx.amount / 2n,
-          decimals: policy.maxSpendPerTx.decimals,
-        },
-        to: 'ETH',
-        via: '0xDEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEF',
-        maxSlippage: 50,
-      },
-    })
-
-    actions.push({
-      action: {
-        kind: 'swap',
-        chain,
-        from: {
-          token: policy.maxSpendPerTx.token,
-          amount: policy.maxSpendPerTx.amount / 2n,
-          decimals: policy.maxSpendPerTx.decimals,
-        },
-        to: 'ETH',
-        via: policy.allowedContracts.find(c => c.chain === chain)?.address
-          ?? '0x0000000000000000000000000000000000000002',
-        maxSlippage: 0,
-      },
-    })
   }
-
-  return actions
+  return actions.map(action => ({ action }))
 }

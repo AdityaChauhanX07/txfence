@@ -1,113 +1,41 @@
-import { evaluate } from '../engine/evaluate.js'
-import type { PolicyDiffInput, PolicyDiff, ActionDiffResult, ChangedCheck, ActionDiffDirection } from './types.js'
-import type { BoundAction } from '../types/action.js'
-import type { PolicyRejectionReason } from '../types/receipt.js'
+import { evaluate, evaluateDeclared } from '../engine/evaluate.js'
+import type { Policy } from '../types/policy.js'
+import { compareEvaluations } from './changes.js'
+import type { ActionDiffDirection, ActionDiffResult, PolicyDiff, PolicyDiffInput } from './types.js'
 
-function getRejectionCheckName(reason: PolicyRejectionReason): string {
-  switch (reason) {
-    case 'chain_not_allowed': return 'checkChain'
-    case 'chain_id_mismatch': return 'checkChain'
-    case 'contract_not_allowed': return 'checkContract'
-    case 'bytecode_hash_mismatch': return 'checkMetadata'
-    case 'owner_address_mismatch': return 'checkMetadata'
-    case 'contract_entry_expired': return 'checkMetadata'
-    case 'spend_exceeds_cap': return 'checkSpend'
-    case 'slippage_not_declared': return 'checkSlippage'
-    case 'cap_lock_unavailable': return 'checkCapLock'
-    case 'simulation_required_but_failed': return 'checkSimulationRequired'
-    case 'gas_buffer_insufficient': return 'checkGasBuffer'
-    default: return 'unknown'
-  }
-}
-
+// Shows what changes when policy A is replaced by policy B. An action that comes
+// with a simulation is checked in full, any other only by what it declares.
 export function diffPolicies(input: PolicyDiffInput): PolicyDiff {
-  const results: ActionDiffResult[] = []
+  const { policyA, policyB, actions } = input
 
-  for (const { action, simulationResult } of input.actions) {
-    const boundA: BoundAction = { action, policy: input.policyA }
-    const boundB: BoundAction = { action, policy: input.policyB }
-
-    const evaluationA = evaluate(boundA, simulationResult)
-    const evaluationB = evaluate(boundB, simulationResult)
-
-    const changed =
-      evaluationA.passed !== evaluationB.passed ||
-      evaluationA.rejectionReason !== evaluationB.rejectionReason
-
-    let direction: ActionDiffDirection | undefined = undefined
-    if (changed) {
-      if (!evaluationA.passed && evaluationB.passed) {
-        direction = 'newly_allowed'
-      } else if (evaluationA.passed && !evaluationB.passed) {
-        direction = 'newly_rejected'
-      } else {
-        direction = 'rejection_reason_changed'
-      }
-    }
-
-    const allChecks = new Set([...evaluationA.checksRun, ...evaluationB.checksRun])
-    const changedChecks: ChangedCheck[] = []
-
-    for (const checkName of allChecks) {
-      const inA = evaluationA.checksRun.includes(checkName)
-      const inB = evaluationB.checksRun.includes(checkName)
-
-      const isRejectionInA =
-        !evaluationA.passed &&
-        evaluationA.rejectionReason !== undefined &&
-        checkName === getRejectionCheckName(evaluationA.rejectionReason)
-
-      const isRejectionInB =
-        !evaluationB.passed &&
-        evaluationB.rejectionReason !== undefined &&
-        checkName === getRejectionCheckName(evaluationB.rejectionReason)
-
-      if (inA !== inB || isRejectionInA !== isRejectionInB) {
-        changedChecks.push({
-          checkName,
-          inA,
-          inB,
-          ...(isRejectionInA && evaluationA.rejectionReason !== undefined
-            ? { rejectionReasonA: evaluationA.rejectionReason }
-            : {}),
-          ...(isRejectionInB && evaluationB.rejectionReason !== undefined
-            ? { rejectionReasonB: evaluationB.rejectionReason }
-            : {}),
-        })
-      }
-    }
-
-    results.push({
+  const results = actions.map(({ action, simulationResult }): ActionDiffResult => {
+    const evaluateWith = (policy: Policy) =>
+      simulationResult === undefined ? evaluateDeclared({ action, policy }) : evaluate({ action, policy }, simulationResult)
+    const evaluationA = evaluateWith(policyA)
+    const evaluationB = evaluateWith(policyB)
+    return {
       action,
       ...(simulationResult !== undefined ? { simulationResult } : {}),
       evaluationA,
       evaluationB,
-      changed,
-      ...(direction !== undefined ? { direction } : {}),
-      changedChecks,
-    })
-  }
+      ...compareEvaluations(evaluationA, evaluationB),
+    }
+  })
 
-  const changedResults = results.filter(r => r.changed)
-
-  const requiresSimulationCount = input.actions.filter(
-    ({ simulationResult }) =>
-      (input.policyA.requireSimulation || input.policyB.requireSimulation) &&
-      simulationResult === undefined,
-  ).length
-
+  const count = (direction: ActionDiffDirection): number => results.filter(r => r.direction === direction).length
+  const changed = results.filter(r => r.changed).length
   return {
-    policyA: input.policyA,
-    policyB: input.policyB,
+    policyA,
+    policyB,
     results,
     summary: {
       total: results.length,
-      changed: changedResults.length,
-      newlyAllowed: changedResults.filter(r => r.direction === 'newly_allowed').length,
-      newlyRejected: changedResults.filter(r => r.direction === 'newly_rejected').length,
-      rejectionReasonChanged: changedResults.filter(r => r.direction === 'rejection_reason_changed').length,
-      unchanged: results.length - changedResults.length,
-      requiresSimulation: requiresSimulationCount,
+      changed,
+      newlyAllowed: count('newly_allowed'),
+      newlyRejected: count('newly_rejected'),
+      rejectionReasonChanged: count('rejection_reason_changed'),
+      unchanged: results.length - changed,
+      requiresSimulation: actions.filter(a => a.simulationResult === undefined).length,
     },
   }
 }

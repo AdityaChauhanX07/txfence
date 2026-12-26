@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { createRegistry, defaultRegistry } from './registry.js'
-import { asset, protocol, maxSpend, listAssets, listProtocols } from './helpers.js'
+import { asset, protocol, maxSpend, token, listAssets, listProtocols } from './helpers.js'
 import type { AssetDefinition, ProtocolDefinition } from './types.js'
 import type { Policy } from '../types/policy.js'
+import { validateConfig } from '../validation/validate.js'
 
 describe('createRegistry — asset lookup', () => {
   it('finds USDC on ethereum', () => {
@@ -107,10 +108,8 @@ describe('createRegistry — protocol lookup', () => {
   })
 
   it('throws when protocol missing on one chain in multi-chain request', () => {
-    const registry = createRegistry()
-    expect(() =>
-      registry.protocol('uniswap-v3', ['ethereum', 'cosmoshub'])
-    ).toThrow('cosmoshub')
+    const registry = createRegistry(undefined, listProtocols('ethereum'))
+    expect(() => registry.protocol('uniswap-v3', ['ethereum', 'base'])).toThrow('base')
   })
 
   it('adds custom protocol and finds it', () => {
@@ -131,15 +130,15 @@ describe('createRegistry — protocol lookup', () => {
 describe('createRegistry — maxSpend helper', () => {
   it('resolves decimals from asset registry', () => {
     const registry = createRegistry()
-    const amount = registry.maxSpend(1000n, 'USDC', 'ethereum')
+    const amount = registry.maxSpend('1000', 'USDC', 'ethereum')
     expect(amount.token).toBe('USDC')
-    expect(amount.amount).toBe(1000n)
+    expect(amount.amount).toBe(1_000_000_000n)
     expect(amount.decimals).toBe(6)
   })
 
   it('throws for unknown asset', () => {
     const registry = createRegistry()
-    expect(() => registry.maxSpend(1000n, 'SHIB', 'ethereum')).toThrow('SHIB')
+    expect(() => registry.maxSpend('1000', 'SHIB', 'ethereum')).toThrow('SHIB')
   })
 })
 
@@ -155,9 +154,9 @@ describe('top-level helpers (defaultRegistry delegates)', () => {
   })
 
   it('maxSpend() resolves decimals', () => {
-    const amount = maxSpend(5000n, 'USDC', 'ethereum')
+    const amount = maxSpend('0.5', 'USDC', 'ethereum')
     expect(amount.decimals).toBe(6)
-    expect(amount.amount).toBe(5000n)
+    expect(amount.amount).toBe(500_000n)
   })
 
   it('listAssets returns ethereum assets', () => {
@@ -177,19 +176,22 @@ describe('policy integration — real-world usage', () => {
   it('builds a valid policy using registry helpers', () => {
     const policy: Policy = {
       chains: ['ethereum', 'arbitrum'],
-      maxSpendPerTx: maxSpend(10_000n, 'USDC', 'ethereum'),
+      tokens: [token('USDC', 'ethereum'), token('USDC', 'arbitrum'), token('ETH', 'ethereum')],
+      maxSpendPerTx: [maxSpend('10000', 'USDC', 'ethereum')],
       allowedContracts: [
         ...protocol('uniswap-v3', ['ethereum', 'arbitrum']),
         ...protocol('aave-v3', ['ethereum']),
       ],
       requireSimulation: true,
       gasBufferMultiplier: 1.2,
-      humanApprovalThreshold: maxSpend(50_000n, 'USDC', 'ethereum'),
+      humanApprovalThreshold: [maxSpend('5000', 'USDC', 'ethereum')],
       humanApprovalTimeoutMs: 30000,
       capLockMode: 'per-agent',
     }
 
-    expect(policy.maxSpendPerTx.decimals).toBe(6)
+    expect(validateConfig(policy).errors).toEqual([])
+    expect(policy.tokens[2]).toEqual({ symbol: 'ETH', chain: 'ethereum', address: 'native', decimals: 18 })
+    expect(policy.maxSpendPerTx[0]?.decimals).toBe(6)
     expect(policy.allowedContracts.length).toBeGreaterThan(0)
     const uniswapEth = policy.allowedContracts.find(
       c => c.chain === 'ethereum' &&

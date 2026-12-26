@@ -1,16 +1,12 @@
-// Chain-agnostic policy expression types.
-// The registry maps human-readable identifiers (asset symbols, protocol names)
-// to chain-specific contract addresses and token decimals.
-// This lets policies reference "USDC on Ethereum" and "Uniswap V3 on Arbitrum"
-// without hardcoding addresses — addresses are resolved at policy build time,
-// not at evaluation time. The policy engine stays pure.
+// Names for well-known tokens and protocols, so that a policy can say "USDC on
+// Ethereum" instead of an address. Names are looked up when the policy is written.
 
-import type { ChainId } from '../types/policy.js'
-import type { ContractEntry } from '../types/policy.js'
+import type { ChainId, ContractEntry, TokenAmount, TokenEntry } from '../types/policy.js'
 
 export type AssetDefinition = {
   symbol: string
   chain: ChainId
+  // Contract address, or 'native'.
   address: string
   decimals: number
   coingeckoId?: string
@@ -54,15 +50,12 @@ export type Registry = {
   addAsset: (asset: AssetDefinition) => void
   addProtocol: (protocol: ProtocolDefinition) => void
 
-  // Policy helpers
+  // Helpers for writing a policy. They throw when the name is not known.
   asset: (symbol: string, chain: ChainId) => AssetDefinition
-  // throws if not found
-
+  // For `tokens`.
+  token: (symbol: string, chain: ChainId) => TokenEntry
+  // For `allowedContracts`. Allows every contract of the protocol.
   protocol: (id: string, chains: ChainId | ChainId[]) => ContractEntry[]
-  // returns ContractEntry[] ready to spread into allowedContracts
-  // throws if not found on any requested chain
-
-  maxSpend: (amount: bigint, symbol: string, chain: ChainId) => import('../types/policy.js').TokenAmount
-  // resolves decimals from asset registry
-  // throws if asset not found
+  // For limits and thresholds. The amount is written as people write it: '1000' or '0.5'.
+  maxSpend: (amount: string, symbol: string, chain: ChainId) => TokenAmount
 }

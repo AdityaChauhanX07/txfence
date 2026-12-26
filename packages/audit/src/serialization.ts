@@ -2,6 +2,7 @@ import type { Policy } from '@txfence/core'
 import {
   bigintReplacer,
   reviveAction,
+  reviveEvaluation,
   revivePolicy,
   reviveSimulationResult,
 } from '@txfence/core'
@@ -22,6 +23,10 @@ export function deserializeEntry(raw: string): AuditEntry {
 
   if (parsed['policySnapshot'] !== undefined) {
     revivePolicy(parsed['policySnapshot'] as Record<string, unknown>)
+  }
+
+  if (parsed['evaluation'] !== undefined) {
+    reviveEvaluation(parsed['evaluation'] as Record<string, unknown>)
   }
 
   if (parsed['simulation'] !== undefined) {

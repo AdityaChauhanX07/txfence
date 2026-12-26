@@ -8,7 +8,7 @@ const policyRejectedEvent: NotificationEvent = {
   kind: 'policy_rejected',
   action: { kind: 'transfer', chain: 'ethereum', token: { token: 'ETH', amount: 1n, decimals: 18 }, to: '0xabc' },
   reason: 'chain_not_allowed',
-  evaluation: { passed: false, checksRun: ['checkChain'], rejectionReason: 'chain_not_allowed' },
+  evaluation: { passed: false, stage: 'declared', checksRun: ['checkChain'], rejectionReason: 'chain_not_allowed' },
 }
 
 const executionSuccessEvent: NotificationEvent = {
@@ -16,10 +16,10 @@ const executionSuccessEvent: NotificationEvent = {
   receipt: {
     status: 'success',
     action: { kind: 'transfer', chain: 'ethereum', token: { token: 'ETH', amount: 1n, decimals: 18 }, to: '0xabc' },
-    policyEvaluation: { passed: true, checksRun: ['checkChain'] },
+    policyEvaluation: { passed: true, stage: 'measured', checksRun: ['checkChain'] },
     simulation: {
       success: true, wouldRevert: false, chain: 'ethereum', simulatedAtBlock: 100,
-      gasEstimate: 21000n, gasBufferApplied: 1.2, coverageLevel: 'basic', caveats: [], provider: 'eth_call',
+      gasEstimate: 21000n, gasBufferApplied: 1.2, coverageLevel: 'measured', caveats: [], provider: 'eth_simulateV1',
     },
     txHash: '0xdeadbeef',
     confirmedAtBlock: 101,

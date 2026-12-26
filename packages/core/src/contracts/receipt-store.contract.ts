@@ -13,7 +13,7 @@ function makeReceipt(overrides: Partial<SuccessReceipt> = {}): SuccessReceipt {
   return {
     status: 'success',
     action,
-    policyEvaluation: { passed: true, checksRun: ['checkChain'] },
+    policyEvaluation: { passed: true, stage: 'measured', checksRun: ['checkChain'] },
     simulation: {
       success: true,
       wouldRevert: false,
@@ -21,9 +21,9 @@ function makeReceipt(overrides: Partial<SuccessReceipt> = {}): SuccessReceipt {
       simulatedAtBlock: 1000,
       gasEstimate: 21000n,
       gasBufferApplied: 1.2,
-      coverageLevel: 'basic',
+      coverageLevel: 'measured',
       caveats: ['state_may_diverge'],
-      provider: 'eth_call',
+      provider: 'eth_simulateV1',
     },
     txHash: '0xabc123',
     confirmedAtBlock: 1000,
@@ -63,16 +63,10 @@ export function receiptStoreContract(name: string, createStore: () => ReceiptSto
     it('filters by chain', async () => {
       const store = createStore()
       await store.save(makeReceipt({ txHash: '0xevm' }))
-      const solanaAction: TransferAction = {
-        kind: 'transfer',
-        chain: 'solana',
-        token: { token: 'SOL', amount: 1000000000n, decimals: 9 },
-        to: 'DummyAddress',
-      }
-      await store.save(makeReceipt({ txHash: '0xsol', action: solanaAction }))
-      const evmOnly = await store.list({ chain: 'ethereum' })
-      expect(evmOnly).toHaveLength(1)
-      expect(evmOnly[0]!.txHash).toBe('0xevm')
+      await store.save(makeReceipt({ txHash: '0xbase', action: { ...makeReceipt().action, chain: 'base' } }))
+      const found = await store.list({ chain: 'ethereum' })
+      expect(found).toHaveLength(1)
+      expect(found[0]!.txHash).toBe('0xevm')
     })
 
     it('filters by from block', async () => {

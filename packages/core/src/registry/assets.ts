@@ -7,6 +7,12 @@ import type { AssetDefinition } from './types.js'
 
 export const BUILT_IN_ASSETS: AssetDefinition[] = [
 
+  // ── Native coin ───────────────────────────────────────────────────────────
+  { symbol: 'ETH', chain: 'ethereum', address: 'native', decimals: 18, coingeckoId: 'ethereum' },
+  { symbol: 'ETH', chain: 'arbitrum', address: 'native', decimals: 18, coingeckoId: 'ethereum' },
+  { symbol: 'ETH', chain: 'optimism', address: 'native', decimals: 18, coingeckoId: 'ethereum' },
+  { symbol: 'ETH', chain: 'base', address: 'native', decimals: 18, coingeckoId: 'ethereum' },
+
   // ── Ethereum ─────────────────────────────────────────────────────────────
   {
     symbol: 'USDC',
@@ -139,30 +145,5 @@ export const BUILT_IN_ASSETS: AssetDefinition[] = [
     address: '0x4200000000000000000000000000000000000006',
     decimals: 18,
     coingeckoId: 'weth',
-  },
-
-  // ── Cosmos Hub ────────────────────────────────────────────────────────────
-  {
-    symbol: 'ATOM',
-    chain: 'cosmoshub',
-    address: 'uatom',
-    decimals: 6,
-    coingeckoId: 'cosmos',
-  },
-
-  // ── Osmosis ───────────────────────────────────────────────────────────────
-  {
-    symbol: 'OSMO',
-    chain: 'osmosis',
-    address: 'uosmo',
-    decimals: 6,
-    coingeckoId: 'osmosis',
-  },
-  {
-    symbol: 'ATOM',
-    chain: 'osmosis',
-    address: 'ibc/27394FB092D2ECCD56123C74F36E4C1F926001CEADA9CA97EA622B25F41E5EB2',
-    decimals: 6,
-    coingeckoId: 'cosmos',
   },
 ]

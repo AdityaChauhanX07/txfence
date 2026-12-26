@@ -2,21 +2,23 @@ import { describe, it, expect } from 'vitest'
 import { getPolicyVersionId, createPolicyVersion } from './hash.js'
 import { createPolicyVersionStore } from './store.js'
 import type { Policy } from '../types/policy.js'
+import { ROUTER, TOKENS } from '../testing/fixtures.js'
 
 const policyA: Policy = {
   chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 1000n, decimals: 6 },
-  allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
+  tokens: TOKENS,
+  maxSpendPerTx: [{ token: 'USDC', amount: 1000n, decimals: 6 }],
+  allowedContracts: [{ address: ROUTER, chain: 'ethereum' }],
   requireSimulation: true,
   gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
+  humanApprovalThreshold: [{ token: 'USDC', amount: 10000n, decimals: 6 }],
   humanApprovalTimeoutMs: 30000,
   capLockMode: 'per-agent',
 }
 
 const policyB: Policy = {
   ...policyA,
-  maxSpendPerTx: { token: 'USDC', amount: 2000n, decimals: 6 },
+  maxSpendPerTx: [{ token: 'USDC', amount: 2000n, decimals: 6 }],
 }
 
 // ── getPolicyVersionId ────────────────────────────────────────────────────────
@@ -44,11 +46,12 @@ describe('getPolicyVersionId', () => {
     const policyReordered: Policy = {
       capLockMode: 'per-agent',
       humanApprovalTimeoutMs: 30000,
-      humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
+      humanApprovalThreshold: [{ token: 'USDC', amount: 10000n, decimals: 6 }],
       gasBufferMultiplier: 1.2,
       requireSimulation: true,
-      allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-      maxSpendPerTx: { token: 'USDC', amount: 1000n, decimals: 6 },
+      allowedContracts: [{ address: ROUTER, chain: 'ethereum' }],
+      maxSpendPerTx: [{ token: 'USDC', amount: 1000n, decimals: 6 }],
+      tokens: TOKENS,
       chains: ['ethereum'],
     }
     expect(getPolicyVersionId(policyA)).toBe(getPolicyVersionId(policyReordered))

@@ -1,22 +1,15 @@
-// Top-level registry helpers — delegate to the default built-in registry.
-// For custom protocols or assets, use createRegistry() and call the same
-// methods on your own registry instance.
-//
-// Example:
-//   import { protocol, asset, maxSpend } from '@txfence/core'
+// The built-in registry as plain functions. Use createRegistry() for your own names.
 //
 //   const policy: Policy = {
-//     chains: ['ethereum', 'arbitrum'],
-//     maxSpendPerTx: maxSpend(10_000n, 'USDC', 'ethereum'),
-//     allowedContracts: [
-//       ...protocol('uniswap-v3', ['ethereum', 'arbitrum']),
-//       ...protocol('aave-v3', ['ethereum']),
-//     ],
+//     chains: ['ethereum'],
+//     tokens: [token('USDC', 'ethereum'), token('ETH', 'ethereum')],
+//     maxSpendPerTx: [maxSpend('1000', 'USDC', 'ethereum')],
+//     allowedContracts: protocol('uniswap-v3', 'ethereum'),
 //     // ...
 //   }
 
 import { defaultRegistry } from './registry.js'
-import type { ChainId, ContractEntry, TokenAmount } from '../types/policy.js'
+import type { ChainId, ContractEntry, TokenAmount, TokenEntry } from '../types/policy.js'
 import type { AssetDefinition, ProtocolDefinition } from './types.js'
 
 export function asset(symbol: string, chain: ChainId): AssetDefinition {
@@ -27,7 +20,11 @@ export function protocol(id: string, chains: ChainId | ChainId[]): ContractEntry
   return defaultRegistry.protocol(id, chains)
 }
 
-export function maxSpend(amount: bigint, symbol: string, chain: ChainId): TokenAmount {
+export function token(symbol: string, chain: ChainId): TokenEntry {
+  return defaultRegistry.token(symbol, chain)
+}
+
+export function maxSpend(amount: string, symbol: string, chain: ChainId): TokenAmount {
   return defaultRegistry.maxSpend(amount, symbol, chain)
 }
 

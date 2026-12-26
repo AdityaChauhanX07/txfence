@@ -1,20 +1,16 @@
 import type {
   Action,
+  ApprovalDecision,
+  ApprovalRequest,
+  ChainId,
+  PipelineAuditOutcome,
   Policy,
   PolicyEvaluation,
   SimulationResult,
-  ApprovalRequest,
-  ApprovalDecision,
-  PolicyRejectionReason,
-  ChainId,
 } from '@txfence/core'
 
 export type AuditOutcome =
-  | { status: 'success'; txHash: string; confirmedAtBlock: number; gasUsed: string }
-  | { status: 'policy_rejected'; reason: PolicyRejectionReason | undefined }
-  | { status: 'simulation_failed' }
-  | { status: 'approval_timeout' }
-  | { status: 'execution_failed'; reason: string }
+  | PipelineAuditOutcome
   | { status: 'dry_run'; stoppedAt: 'policy' | 'simulation' | 'approval' | 'execution' }
 
 export type AuditEntry = {
@@ -34,6 +30,7 @@ export type AuditEntry = {
 
 export type AuditFilter = {
   chain?: ChainId
+  // Milliseconds since 1970, both included.
   from?: number
   to?: number
   status?: AuditOutcome['status']
@@ -45,3 +42,10 @@ export type AuditLog = {
   query: (filter?: AuditFilter) => Promise<AuditEntry[]>
   get: (id: string) => Promise<AuditEntry | null>
 }
+
+export const matchesFilter = (entry: AuditEntry, filter: AuditFilter = {}): boolean =>
+  (filter.chain === undefined || entry.action.chain === filter.chain) &&
+  (filter.from === undefined || entry.timestamp >= filter.from) &&
+  (filter.to === undefined || entry.timestamp <= filter.to) &&
+  (filter.status === undefined || entry.outcome.status === filter.status) &&
+  (filter.actionKind === undefined || entry.action.kind === filter.actionKind)
