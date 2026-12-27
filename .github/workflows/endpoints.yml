@@ -3,8 +3,6 @@ name: Public endpoints
 # Simulates a small transfer on real networks. It has no key, signs nothing and sends
 # nothing. It says something about the endpoints of the day, so it never fails a build.
 on:
-  push:
-    branches: [fix/0.2.0]
   workflow_dispatch:
 
 permissions:
