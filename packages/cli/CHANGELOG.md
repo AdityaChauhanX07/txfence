@@ -1,5 +1,9 @@
 # @txfence/cli
 
+## 0.2.1
+
+- Printed commands use the full package name, `npx @txfence/cli`, and can be copied as they are
+
 ## 0.2.0
 
 - The command starts when it is installed from npm
