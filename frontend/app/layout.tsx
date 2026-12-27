@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+// The files Google serves for Latin text. They are kept here because the build failed
+// whenever Google answered with an address that Next.js cannot read.
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
   variable: "--font-inter",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const jetbrainsMono = localFont({
+  src: "./fonts/jetbrains-mono-latin.woff2",
+  weight: "100 800",
   variable: "--font-jetbrains-mono",
   display: "swap",
 });
@@ -19,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "txfence",
   description:
-    "txfence is the policy enforcement layer for AI agents. Define rules, enforce limits, and audit every action your agents take — before they hit production.",
+    "txfence checks what a transaction really does before an autonomous agent sends it. Beta, not audited, for Ethereum-type chains.",
   keywords: [
     "AI agents",
     "policy enforcement",
@@ -30,9 +32,9 @@ export const metadata: Metadata = {
     "txfence",
   ],
   openGraph: {
-    title: "txfence — The Policy Layer for Autonomous Agents",
+    title: "txfence: checks transactions before an agent sends them",
     description:
-      "txfence is the policy enforcement layer for AI agents. Define rules, enforce limits, and audit every action your agents take — before they hit production.",
+      "txfence checks what a transaction really does before an autonomous agent sends it. Beta, not audited, for Ethereum-type chains.",
     url: "https://txfence.vercel.app",
     siteName: "txfence",
     type: "website",
@@ -40,9 +42,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "txfence — The Policy Layer for Autonomous Agents",
+    title: "txfence: checks transactions before an agent sends them",
     description:
-      "txfence is the policy enforcement layer for AI agents. Define rules, enforce limits, and audit every action your agents take — before they hit production.",
+      "txfence checks what a transaction really does before an autonomous agent sends it. Beta, not audited, for Ethereum-type chains.",
     creator: "@txfence",
     images: ["https://txfence.vercel.app/og-image.png"],
   },

@@ -1,30 +1,21 @@
-// privateKeySigner is intended for development and testing only.
-// For production use, implement the Signer interface with your own key management solution.
-
-import { createWalletClient, http } from 'viem'
+import type { Signer } from '@txfence/core'
 import { privateKeyToAccount } from 'viem/accounts'
-import type { SerializedTransaction, Signer } from '@txfence/core'
-import { getViemChain } from './chains.js'
+import type { PrivateKeyAccount } from 'viem/accounts'
+import { unsignedFields } from './prepare.js'
 
-export function privateKeySigner(privateKey: `0x${string}`): Signer {
-  const account = privateKeyToAccount(privateKey)
+// Signs with a key held in memory. Read the key from the environment, never from a
+// file in your project. For larger amounts implement Signer with a KMS or a hardware
+// wallet.
+export function privateKeySigner(privateKey: string): Signer {
+  let account: PrivateKeyAccount
+  try {
+    account = privateKeyToAccount((privateKey.startsWith('0x') ? privateKey : `0x${privateKey}`) as `0x${string}`)
+  } catch {
+    // The original error can contain the key.
+    throw new Error('the private key is not valid. It must be 0x followed by 64 hex characters')
+  }
   return {
     address: account.address,
-    sign: async (tx: SerializedTransaction): Promise<`0x${string}`> => {
-      const chain = getViemChain(tx.chain)
-      const client = createWalletClient({
-        account,
-        chain,
-        transport: http(tx.rpcUrl),
-      })
-      const request = await client.prepareTransactionRequest({
-        to: tx.to as `0x${string}`,
-        value: tx.value,
-        data: tx.data,
-        gas: tx.gas,
-      })
-      const serialized = await client.signTransaction(request)
-      return serialized
-    },
+    sign: tx => account.signTransaction(unsignedFields(tx)),
   }
 }

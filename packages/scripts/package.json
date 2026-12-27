@@ -1,6 +1,10 @@
 {
   "name": "@txfence/scripts",
   "version": "0.0.1",
+  "license": "MIT",
   "type": "module",
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
 }

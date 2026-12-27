@@ -1,80 +1,89 @@
+import { existsSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { Command } from 'commander'
-import { existsSync, writeFileSync } from 'fs'
-import { resolve } from 'path'
+import { command } from '../run.js'
 
-export function makeInitCommand(): Command {
-  const cmd = new Command('init')
-    .description('Scaffold a txfence.config.ts in the current directory')
-    .option('--force', 'overwrite existing config file')
+const TEMPLATE = `import { maxSpend, token } from '@txfence/core'
+import { createEvmAdapter, createEvmMetadataVerifier } from '@txfence/evm'
+import { defineConfig, envOptional, signerFromEnv } from '@txfence/mcp'
 
-  cmd.action((opts: { force?: boolean }) => {
-    const configPath = resolve('./txfence.config.ts')
-
-    if (existsSync(configPath) && !opts.force) {
-      console.error('txfence.config.ts already exists. Use --force to overwrite.')
-      process.exit(1)
-    }
-
-    const template = `import { defineConfig, env } from '@txfence/mcp'
-import { simulateEvmAction, executeEvmAction, privateKeySigner } from '@txfence/evm'
+// The endpoint has to support eth_simulateV1. The default is a local copy of the chain:
+// anvil --fork-url <an Ethereum endpoint>
+const rpcUrls = {
+  ethereum: envOptional('ETHEREUM_RPC_URL') ?? 'http://127.0.0.1:8545',
+}
 
 export default defineConfig({
-  // chains this agent is allowed to operate on
-  chains: ['ethereum'],
-
-  // chain adapters: one per chain
-  adapters: {
-    ethereum: { simulate: simulateEvmAction },
-  },
-
-  // RPC endpoints: use a private endpoint in production
-  rpcUrls: {
-    ethereum: 'https://ethereum.publicnode.com',
-  },
-
-  // base policy: all agent actions are evaluated against this
   policy: {
     chains: ['ethereum'],
 
-    // maximum spend per transaction
-    maxSpendPerTx: { token: 'USDC', amount: 1000n, decimals: 6 },
+    // Every token the agent may touch. Anything else is refused.
+    tokens: [token('USDC', 'ethereum'), token('ETH', 'ethereum')],
 
-    // contracts this agent is allowed to interact with
-    // add entries with optional bytecodeHash and ownerAddress for metadata verification
-    allowedContracts: [],
+    // The most one transaction may spend. A token without a limit cannot be spent.
+    maxSpendPerTx: [
+      maxSpend('1000', 'USDC', 'ethereum'),
+      maxSpend('0.1', 'ETH', 'ethereum'),
+    ],
 
-    // require simulation before every execution
+    // Above this a person has to approve. Without an approvalProvider (see the
+    // documentation) everything above it is refused.
+    humanApprovalThreshold: [
+      maxSpend('100', 'USDC', 'ethereum'),
+      maxSpend('0.01', 'ETH', 'ethereum'),
+    ],
+    humanApprovalTimeoutMs: 300_000,
+
+    // Who may receive transfers and token allowances. Nobody, until you add them.
+    allowedRecipients: [
+      // { address: '0x...', chain: 'ethereum' },
+    ],
+
+    // Contracts the agent may call, for example the router for swaps. Through each of
+    // them the agent can lose up to its limits and caps, so set capLocks as well (see
+    // the documentation). bytecodeHash and ownerAddress pin what is deployed there.
+    allowedContracts: [
+      // { address: '0x...', chain: 'ethereum' },
+    ],
+
+    // Every transaction is simulated and measured before it is signed.
     requireSimulation: true,
-
-    // minimum gas buffer multiplier applied to simulation estimates
+    // If the last check is older than this when the transaction is signed, it is repeated.
+    simulationStalenessMs: 60_000,
+    // Gas limit as a multiple of the estimate.
     gasBufferMultiplier: 1.2,
-
-    // transactions above this threshold require human approval
-    humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
-
-    // how long to wait for human approval before cancelling (ms)
-    humanApprovalTimeoutMs: 30000,
-
-    // cap lock mode: per-agent (default) or shared (for multi-agent environments)
     capLockMode: 'per-agent',
   },
 
-  // signer: required for live execution (dryRun: false)
-  // never hardcode private keys -- use environment variables
-  // signer: privateKeySigner(env('AGENT_PRIVATE_KEY') as \`0x\${string}\`),
+  rpcUrls,
+  adapters: { ethereum: createEvmAdapter() },
+  metadataVerifier: createEvmMetadataVerifier(rpcUrls),
+
+  // The private key is read from the environment, never from this file. Use a wallet
+  // that holds only what you can afford to lose.
+  signer: signerFromEnv('AGENT_PRIVATE_KEY'),
 })
 `
 
-    writeFileSync(configPath, template, 'utf-8')
-    console.log('created txfence.config.ts')
-    console.log('')
-    console.log('next steps:')
-    console.log('  1. add your RPC endpoint to rpcUrls')
-    console.log('  2. add allowed contracts to policy.allowedContracts')
-    console.log('  3. set AGENT_PRIVATE_KEY in your .env file and uncomment the signer')
-    console.log('  4. run: txfence check-policy --kind transfer --chain ethereum --to 0x... --token ETH --amount 1000000000000000000')
-    process.exit(0)
-  })
-
-  return cmd
-}
+export const makeInitCommand = (): Command =>
+  new Command('init')
+    .description('Create a txfence.config.ts in this folder')
+    .option('--force', 'overwrite an existing config')
+    .action(command((opts: { force?: boolean }) => {
+      const path = resolve('./txfence.config.ts')
+      if (existsSync(path) && opts.force !== true) {
+        throw new Error('txfence.config.ts already exists. Use --force to overwrite it')
+      }
+      writeFileSync(path, TEMPLATE, 'utf-8')
+      console.log([
+        'Created txfence.config.ts',
+        '',
+        'Next steps:',
+        '  1. Check it: txfence check-policy',
+        '  2. Add who may receive money to policy.allowedRecipients',
+        '  3. Check an action:',
+        '     txfence check-policy --kind transfer --chain ethereum --token USDC --amount 25 --to <address>',
+        '  4. Set AGENT_PRIVATE_KEY and ETHEREUM_RPC_URL in your shell, then use "txfence dry-run" with the same options',
+      ].join('\n'))
+      return 0
+    }))

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Policy } from '../types/policy.js'
-import type { SwapAction, TransferAction, ContractCallAction, BoundAction } from '../types/action.js'
+import type { Action, BoundAction } from '../types/action.js'
+import { HASH, makePolicy, makeSwap, makeTransfer, OWNER, ROUTER } from '../testing/fixtures.js'
 import type { MetadataVerifier, MetadataVerificationResult } from './provider.js'
 import { checkMetadata } from '../engine/checks.js'
 
@@ -14,54 +15,14 @@ function mockVerifier(result: MetadataVerificationResult): MetadataVerifier {
 
 // ── fixtures ─────────────────────────────────────────────────────────────────
 
-const basePolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 500n, decimals: 6 },
-  allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
+const basePolicy = makePolicy()
+const policyWithMetadata = makePolicy({
+  allowedContracts: [{ address: ROUTER, chain: 'ethereum', bytecodeHash: HASH, ownerAddress: OWNER }],
+})
+const baseSwap = makeSwap()
+const baseTransfer = makeTransfer()
 
-const policyWithMetadata: Policy = {
-  ...basePolicy,
-  allowedContracts: [
-    { address: '0xUNISWAP', chain: 'ethereum', bytecodeHash: '0xABC123', ownerAddress: '0xOWNER' },
-  ],
-}
-
-const baseSwap: SwapAction = {
-  kind: 'swap',
-  chain: 'ethereum',
-  from: { token: 'USDC', amount: 100n, decimals: 6 },
-  to: 'ETH',
-  via: '0xUNISWAP',
-  maxSlippage: 50,
-}
-
-const baseTransfer: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount: 100n, decimals: 6 },
-  to: '0xRECIPIENT',
-}
-
-const baseContractCall: ContractCallAction = {
-  kind: 'contract_call',
-  chain: 'ethereum',
-  contract: '0xUNISWAP',
-  method: 'deposit',
-  args: [],
-}
-
-function bound(
-  action: SwapAction | TransferAction | ContractCallAction,
-  policy: Policy = basePolicy,
-): BoundAction {
-  return { action, policy }
-}
+const bound = (action: Action, policy: Policy = basePolicy): BoundAction => ({ action, policy })
 
 // ── checkMetadata — expiry ────────────────────────────────────────────────────
 
@@ -69,7 +30,7 @@ describe('checkMetadata — expiry', () => {
   it('rejects with contract_entry_expired when expiresAt is in the past', async () => {
     const policy: Policy = {
       ...basePolicy,
-      allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum', expiresAt: Date.now() - 1000 }],
+      allowedContracts: [{ address: ROUTER, chain: 'ethereum', expiresAt: Date.now() - 1000 }],
     }
     const result = await checkMetadata(bound(baseSwap, policy))
     expect(result.passed).toBe(false)
@@ -79,7 +40,7 @@ describe('checkMetadata — expiry', () => {
   it('passes when expiresAt is in the future', async () => {
     const policy: Policy = {
       ...basePolicy,
-      allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum', expiresAt: Date.now() + 60000 }],
+      allowedContracts: [{ address: ROUTER, chain: 'ethereum', expiresAt: Date.now() + 60000 }],
     }
     const result = await checkMetadata(bound(baseSwap, policy))
     expect(result.passed).toBe(true)
@@ -94,9 +55,10 @@ describe('checkMetadata — expiry', () => {
 // ── checkMetadata — no verifier ───────────────────────────────────────────────
 
 describe('checkMetadata — no verifier', () => {
-  it('passes for SwapAction when no verifier is configured', async () => {
+  it('rejects a pinned contract when no verifier is configured', async () => {
     const result = await checkMetadata(bound(baseSwap, policyWithMetadata))
-    expect(result.passed).toBe(true)
+    expect(result.passed).toBe(false)
+    expect(result.reason).toBe('contract_not_verified')
     expect(result.name).toBe('checkMetadata')
   })
 
@@ -124,6 +86,14 @@ describe('checkMetadata — with verifier', () => {
     )
     expect(result.passed).toBe(false)
     expect(result.reason).toBe('bytecode_hash_mismatch')
+  })
+
+  it('rejects when the verifier throws', async () => {
+    const result = await checkMetadata(
+      bound(baseSwap, policyWithMetadata),
+      { verifyContract: () => Promise.reject(new Error('offline')) },
+    )
+    expect(result.reason).toBe('contract_not_verified')
   })
 
   it('rejects with owner_address_mismatch when verifier returns that reason', async () => {

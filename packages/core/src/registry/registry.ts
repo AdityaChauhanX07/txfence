@@ -1,5 +1,6 @@
 import type { AssetDefinition, ProtocolDefinition, Registry } from './types.js'
-import type { ChainId, ContractEntry, TokenAmount } from '../types/policy.js'
+import type { ChainId, ContractEntry, TokenAmount, TokenEntry } from '../types/policy.js'
+import { parseAmount } from '../amounts.js'
 import { BUILT_IN_ASSETS } from './assets.js'
 import { BUILT_IN_PROTOCOLS } from './protocols.js'
 
@@ -83,16 +84,21 @@ export function createRegistry(
     return entries
   }
 
-  function maxSpend(amount: bigint, symbol: string, chain: ChainId): TokenAmount {
-    const assetDef = asset(symbol, chain)
-    return { token: assetDef.symbol, amount, decimals: assetDef.decimals }
+  function token(symbol: string, chain: ChainId): TokenEntry {
+    const { address, decimals, ...found } = asset(symbol, chain)
+    return { symbol: found.symbol, chain, address, decimals }
+  }
+
+  function maxSpend(amount: string, symbol: string, chain: ChainId): TokenAmount {
+    const { symbol: name, decimals } = asset(symbol, chain)
+    return { token: name, amount: parseAmount(amount, decimals), decimals }
   }
 
   return {
     getAsset, listAssets,
     getProtocol, listProtocols,
     addAsset, addProtocol,
-    asset, protocol, maxSpend,
+    asset, token, protocol, maxSpend,
   }
 }
 

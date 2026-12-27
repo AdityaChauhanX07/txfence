@@ -1,15 +1,18 @@
 {
   "name": "@txfence/example-treasury",
   "version": "0.0.4",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "dependencies": {
-    "@txfence/core": "0.1.2",
-    "@txfence/evm": "0.1.2",
-    "@txfence/audit": "0.1.2",
-    "@txfence/monitor": "0.1.2"
+    "@txfence/audit": "workspace:*",
+    "@txfence/core": "workspace:*",
+    "@txfence/evm": "workspace:*"
   },
   "devDependencies": {
-    "tsx": "^4.0.0"
+    "tsx": "^4.23.16"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

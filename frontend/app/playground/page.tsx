@@ -4,19 +4,20 @@ import { useState } from "react";
 import { Nav } from "@/components/homepage/nav";
 import NetworkBackground from "@/components/playground/NetworkBackground";
 
-type ChainId = "ethereum" | "arbitrum" | "optimism" | "base" | "solana" | "cosmoshub" | "osmosis";
-type Token = "ETH" | "USDC" | "USDT" | "SOL" | "ATOM" | "OSMO";
+type ChainId = "ethereum" | "arbitrum" | "optimism" | "base";
+type Token = "ETH" | "USDC" | "USDT";
 type ActionKind = "transfer" | "swap" | "contract_call";
-type ResultStatus = "policy_rejected" | "simulation_failed" | "success" | "approval_required";
+type ResultStatus = "policy_rejected" | "would_be_simulated";
+
+const CHAINS: ChainId[] = ["ethereum", "arbitrum", "optimism", "base"];
+const TOKENS: Token[] = ["ETH", "USDC", "USDT"];
 
 interface PolicyConfig {
   chain: ChainId;
+  allowedAddress: string;
   maxSpendAmount: number;
   maxSpendToken: Token;
-  requireSimulation: boolean;
-  gasBufferMultiplier: number;
   approvalThreshold: number;
-  approvalTimeoutMs: number;
 }
 
 interface ActionConfig {
@@ -36,93 +37,33 @@ interface CheckResult {
 interface SimResult {
   status: ResultStatus;
   checks: CheckResult[];
-  simulation?: { gas: number; coverage: string; wouldRevert: boolean; revertReason?: string };
-  receipt?: { txHash: string; blockNumber: number };
+  asksPerson: boolean;
 }
 
-const KNOWN_CONTRACTS: Partial<Record<ChainId, string[]>> = {
-  ethereum: ["0xE592427A0AEce92De3Edee1F18E0157C05861564", "0x111111125421ca6dc452d289314280a0f8842a65"],
-  arbitrum: ["0xE592427A0AEce92De3Edee1F18E0157C05861564"],
-};
+// The first checks in a simplified form. The real ones are in @txfence/core.
+function checkDeclared(policy: PolicyConfig, action: ActionConfig): SimResult {
+  const list = action.kind === "transfer" ? "allowedRecipients" : "allowedContracts";
+  const isAddress = /^0x[0-9a-fA-F]{40}$/.test(action.toAddress);
+  const isListed = isAddress && action.toAddress.toLowerCase() === policy.allowedAddress.toLowerCase();
+  const hasLimit = action.token === policy.maxSpendToken;
 
-const TOKEN_PRICES_USD: Record<Token, number> = {
-  ETH: 3200, USDC: 1, USDT: 1, SOL: 185, ATOM: 8, OSMO: 0.65,
-};
-
-function toUSD(amount: number, token: Token) {
-  return amount * TOKEN_PRICES_USD[token];
-}
-
-function mockSimulate(policy: PolicyConfig, action: ActionConfig): SimResult {
-  const checks: CheckResult[] = [];
-
-  checks.push({ name: "Chain allowed", passed: true, detail: `${policy.chain} is in policy` });
-
-  if (action.kind === "swap" || action.kind === "contract_call") {
-    const allowed = KNOWN_CONTRACTS[policy.chain] ?? [];
-    const isKnown = allowed.some(addr => addr.toLowerCase() === action.toAddress.toLowerCase());
-    checks.push({
-      name: "Contract allowlist",
-      passed: isKnown,
-      detail: isKnown ? `${action.toAddress.slice(0, 10)}... is on the allowlist` : `${action.toAddress.slice(0, 10)}... is not on the allowlist`,
-    });
-    if (!isKnown) return { status: "policy_rejected", checks, simulation: { gas: 0, coverage: "none", wouldRevert: false } };
-  } else {
-    checks.push({ name: "Contract allowlist", passed: true, detail: "Transfer — no contract required" });
-  }
-
-  const spendUSD = toUSD(action.amount, action.token);
-  const capUSD = toUSD(policy.maxSpendAmount, policy.maxSpendToken);
-  const spendOk = spendUSD <= capUSD;
-  checks.push({
-    name: "Spend cap",
-    passed: spendOk,
-    detail: spendOk ? `$${spendUSD.toFixed(2)} ≤ $${capUSD.toFixed(2)} cap` : `$${spendUSD.toFixed(2)} exceeds $${capUSD.toFixed(2)} cap`,
-  });
-  if (!spendOk) return { status: "policy_rejected", checks, simulation: { gas: 0, coverage: "none", wouldRevert: false } };
-
-  if (action.kind === "swap") {
-    const slippageOk = action.maxSlippage > 0;
-    checks.push({
-      name: "Slippage declared",
-      passed: slippageOk,
-      detail: slippageOk ? `${action.maxSlippage} bps max slippage` : "maxSlippage must be > 0",
-    });
-    if (!slippageOk) return { status: "policy_rejected", checks, simulation: { gas: 0, coverage: "none", wouldRevert: false } };
-  } else {
-    checks.push({ name: "Slippage declared", passed: true, detail: "N/A for transfers" });
-  }
-
-  const mockGas = 21000 + Math.floor(Math.random() * 50000);
-  const bufferedGas = Math.floor(mockGas * policy.gasBufferMultiplier);
-  checks.push({ name: "Simulation passed", passed: true, detail: `Gas: ${bufferedGas.toLocaleString()} (${policy.gasBufferMultiplier}× buffer)` });
-
-  const simulation = { gas: bufferedGas, coverage: "basic", wouldRevert: false };
-
-  const spendUSD2 = toUSD(action.amount, action.token);
-  if (spendUSD2 >= policy.approvalThreshold) {
-    checks.push({ name: "Human approval", passed: false, detail: `$${spendUSD2.toFixed(2)} ≥ $${policy.approvalThreshold} threshold` });
-    return { status: "approval_required", checks, simulation };
-  }
-  checks.push({ name: "Human approval", passed: true, detail: `$${spendUSD2.toFixed(2)} below $${policy.approvalThreshold} threshold` });
-
+  const checks: CheckResult[] = [
+    { name: "Address", passed: isListed, detail: !isAddress ? "not an address" : isListed ? `on the list ${list}` : `not on the list ${list}` },
+    { name: "Amount", passed: action.amount > 0, detail: action.amount > 0 ? `${action.amount} ${action.token}` : "must be more than 0" },
+    { name: "Limit", passed: hasLimit && action.amount <= policy.maxSpendAmount, detail: !hasLimit
+      ? `${action.token} has no limit, so it cannot be spent`
+      : `${action.amount} ${action.token}, at most ${policy.maxSpendAmount}` },
+    ...(action.kind === "swap"
+      ? [{ name: "Slippage", passed: action.maxSlippage > 0, detail: action.maxSlippage > 0 ? `${action.maxSlippage} bps declared` : "has to be declared" }]
+      : []),
+  ];
+  const passed = checks.every((check) => check.passed);
   return {
-    status: "success",
+    status: passed ? "would_be_simulated" : "policy_rejected",
     checks,
-    simulation,
-    receipt: {
-      txHash: `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`,
-      blockNumber: 21_000_000 + Math.floor(Math.random() * 100_000),
-    },
+    asksPerson: passed && action.amount > policy.approvalThreshold,
   };
 }
-
-const STATUS_CONFIG: Record<ResultStatus, { label: string; color: string; icon: string }> = {
-  success:           { label: "Success",           color: "text-success", icon: "✓" },
-  policy_rejected:   { label: "Policy Rejected",   color: "text-danger",  icon: "✗" },
-  simulation_failed: { label: "Simulation Failed", color: "text-warning", icon: "!" },
-  approval_required: { label: "Approval Required", color: "text-warning", icon: "~" },
-};
 
 const SECTION_HEAD: React.CSSProperties = {
   fontFamily: "var(--font-mono)",
@@ -141,29 +82,20 @@ const DATA_ROW: React.CSSProperties = {
   padding: "0.25rem 0",
 };
 
-function statusColor(status: ResultStatus): string {
-  if (status === "success") return "var(--color-success)";
-  if (status === "policy_rejected") return "var(--color-danger)";
-  return "var(--color-amber)";
-}
-
-
 export default function PlaygroundPage() {
   const [policy, setPolicy] = useState<PolicyConfig>({
     chain: "ethereum",
+    allowedAddress: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
     maxSpendAmount: 1000,
     maxSpendToken: "USDC",
-    requireSimulation: true,
-    gasBufferMultiplier: 1.2,
-    approvalThreshold: 10000,
-    approvalTimeoutMs: 30000,
+    approvalThreshold: 100,
   });
 
   const [action, setAction] = useState<ActionConfig>({
     kind: "transfer",
     toAddress: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
-    token: "ETH",
-    amount: 0.1,
+    token: "USDC",
+    amount: 25,
     maxSlippage: 50,
   });
 
@@ -180,35 +112,24 @@ export default function PlaygroundPage() {
     setSimResult(null);
     setRunning(true);
 
-    const sim = mockSimulate(policy, action);
+    const sim = checkDeclared(policy, action);
     setSimResult(sim);
 
     const sequence: Array<{ prefix: string; text: string; status: "pass" | "fail" | "warn" | "dim" }> = [];
 
-    sequence.push({ prefix: "$", text: `txfence submit --kind ${action.kind} --chain ${policy.chain}`, status: "dim" });
+    sequence.push({ prefix: "action  ", text: `${action.kind}, ${action.amount} ${action.token} on ${policy.chain}`, status: "dim" });
     sequence.push({ prefix: "", text: "", status: "dim" });
 
     for (const check of sim.checks) {
-      const prefix =
-        check.name.toLowerCase().includes("simulation") ? "simulate" :
-        check.name.toLowerCase().includes("approval")   ? "approve " :
-        "policy  ";
-      if (check.passed) {
-        sequence.push({ prefix, text: `✓ ${check.name.toLowerCase()} — ${check.detail}`, status: "pass" });
-      } else {
-        sequence.push({ prefix, text: `✗ ${check.name.toLowerCase()} — ${check.detail}`, status: "fail" });
-        break;
-      }
+      const mark = check.passed ? "✓" : "✗";
+      sequence.push({ prefix: "policy  ", text: `${mark} ${check.name.toLowerCase()}: ${check.detail}`, status: check.passed ? "pass" : "fail" });
+      if (!check.passed) break;
     }
-
-    if (sim.status === "success" && sim.receipt) {
-      sequence.push({ prefix: "execute ", text: `✓ ${sim.receipt.txHash.slice(0, 18)}...`, status: "pass" });
-    }
-    if (sim.status === "approval_required") {
-      sequence.push({ prefix: "approve ", text: "— above threshold · webhook dispatched · cancel on timeout", status: "warn" });
-    }
-    if (sim.status === "simulation_failed") {
-      sequence.push({ prefix: "simulate", text: "✗ simulation failed · would revert", status: "fail" });
+    if (sim.status === "would_be_simulated") {
+      sequence.push({ prefix: "simulate", text: "— txfence would now measure the real transaction", status: "dim" });
+      sequence.push(sim.asksPerson
+        ? { prefix: "approve ", text: "— above the threshold, a person has to agree", status: "warn" }
+        : { prefix: "approve ", text: "— below the threshold, nobody is asked", status: "dim" });
     }
 
     sequence.forEach((line, i) => {
@@ -254,7 +175,7 @@ export default function PlaygroundPage() {
               Playground
             </h1>
             <p style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--color-text-tertiary)" }}>
-              Configure a policy and action, then run the pipeline to see the result.
+              A simplified picture of the first checks. It runs in your browser, reads no chain and sends nothing.
             </p>
           </div>
 
@@ -265,7 +186,7 @@ export default function PlaygroundPage() {
               <div className="pg-fields">
                 <Field label="Allowed Chain">
                   <select className="pg-input pg-select" value={policy.chain} onChange={e => setPolicy({ ...policy, chain: e.target.value as ChainId })}>
-                    {(["ethereum","arbitrum","optimism","base","solana","cosmoshub","osmosis"] as ChainId[]).map(c => <option key={c} value={c}>{c}</option>)}
+                    {CHAINS.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </Field>
                 <div className="pg-grid-2">
@@ -274,25 +195,16 @@ export default function PlaygroundPage() {
                   </Field>
                   <Field label="Token">
                     <select className="pg-input pg-select" value={policy.maxSpendToken} onChange={e => setPolicy({ ...policy, maxSpendToken: e.target.value as Token })}>
-                      {(["ETH","USDC","USDT","SOL","ATOM","OSMO"] as Token[]).map(t => <option key={t} value={t}>{t}</option>)}
+                      {TOKENS.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </Field>
                 </div>
-                <Field label="Gas Buffer Multiplier">
-                  <input type="number" className="pg-input" value={policy.gasBufferMultiplier} min={1} step={0.1} onChange={e => setPolicy({ ...policy, gasBufferMultiplier: +e.target.value })} />
+                <Field label="Allowed Address">
+                  <input type="text" className="pg-input" value={policy.allowedAddress} onChange={e => setPolicy({ ...policy, allowedAddress: e.target.value })} />
                 </Field>
-                <div className="pg-grid-2">
-                  <Field label="Approval Threshold ($)">
-                    <input type="number" className="pg-input" value={policy.approvalThreshold} min={0} onChange={e => setPolicy({ ...policy, approvalThreshold: +e.target.value })} />
-                  </Field>
-                  <Field label="Approval Timeout (ms)">
-                    <input type="number" className="pg-input" value={policy.approvalTimeoutMs} min={1000} step={1000} onChange={e => setPolicy({ ...policy, approvalTimeoutMs: +e.target.value })} />
-                  </Field>
-                </div>
-                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
-                  <input type="checkbox" checked={policy.requireSimulation} onChange={e => setPolicy({ ...policy, requireSimulation: e.target.checked })} style={{ width: 14, height: 14, accentColor: "var(--color-text-secondary)", cursor: "pointer" }} />
-                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--color-text-secondary)" }}>Require simulation</span>
-                </label>
+                <Field label="A Person Decides Above">
+                  <input type="number" className="pg-input" value={policy.approvalThreshold} min={0} onChange={e => setPolicy({ ...policy, approvalThreshold: +e.target.value })} />
+                </Field>
               </div>
 
               <p style={{ ...SECTION_HEAD, paddingTop: "1.25rem", borderTop: "1px solid var(--color-border-primary)", marginTop: "1.5rem" }}>Action</p>
@@ -310,7 +222,7 @@ export default function PlaygroundPage() {
                 <div className="pg-grid-2">
                   <Field label="Token">
                     <select className="pg-input pg-select" value={action.token} onChange={e => setAction({ ...action, token: e.target.value as Token })}>
-                      {(["ETH","USDC","USDT","SOL","ATOM","OSMO"] as Token[]).map(t => <option key={t} value={t}>{t}</option>)}
+                      {TOKENS.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </Field>
                   <Field label="Amount">
@@ -329,7 +241,7 @@ export default function PlaygroundPage() {
                 disabled={running}
                 style={{ width: "100%", marginTop: "1.5rem", padding: "0.625rem 1rem", fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--color-bg-primary)", background: "var(--color-text-primary)", border: "none", borderRadius: 6, cursor: running ? "not-allowed" : "pointer", transition: "opacity 0.15s ease", opacity: running ? 0.5 : 1 }}
               >
-                {running ? "Running pipeline..." : "Run Pipeline"}
+                {running ? "Checking..." : "Check"}
               </button>
             </div>
 
@@ -348,7 +260,7 @@ export default function PlaygroundPage() {
                     </svg>
                     <p style={{ fontSize: 12, color: "var(--color-text-tertiary)", maxWidth: 200, margin: "0 auto", lineHeight: 1.6 }}>
                       configure a policy and action, then click{" "}
-                      <span style={{ color: "var(--color-text-secondary)" }}>run pipeline</span>
+                      <span style={{ color: "var(--color-text-secondary)" }}>check</span>
                     </p>
                   </div>
                 )}
@@ -384,10 +296,10 @@ export default function PlaygroundPage() {
 
                     {done && (
                       <div style={{ marginTop: "1.25rem", paddingTop: "1rem", borderTop: "1px solid var(--color-border-primary)", animation: "fade-in 0.3s ease both" }}>
-                        <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: simResult?.status === "success" ? "var(--color-success)" : simResult?.status === "policy_rejected" ? "var(--color-danger)" : "var(--color-amber)" }}>
-                          {simResult?.status === "success" ? "✓ success" : simResult?.status === "policy_rejected" ? "✗ policy rejected" : "— approval required"}
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: simResult?.status === "policy_rejected" ? "var(--color-danger)" : "var(--color-text-secondary)" }}>
+                          {simResult?.status === "policy_rejected" ? "✗ refused" : "not refused so far"}
                         </span>
-                        <span style={{ color: "var(--color-text-tertiary)", fontSize: 11, marginLeft: "0.5rem" }}>· pipeline complete</span>
+                        <span style={{ color: "var(--color-text-tertiary)", fontSize: 11, marginLeft: "0.5rem" }}>· nothing was sent</span>
                       </div>
                     )}
                   </div>

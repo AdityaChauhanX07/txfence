@@ -25,10 +25,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@solana/kit": "^6.8.0",
-    "@txfence/core": "0.1.2"
+    "@solana/kit": "^6.10.0",
+    "@txfence/core": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "^4.1.5"
-  }
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true
 }

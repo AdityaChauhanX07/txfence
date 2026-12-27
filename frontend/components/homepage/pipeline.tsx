@@ -7,26 +7,26 @@ import { useRef, useEffect, useState } from "react";
 const STAGES = [
   {
     name: "policy check",
-    detail: "six checks. any failure stops here.",
-    note: "chain · spend cap · allowlist · slippage · gas buffer · simulation required",
+    detail: "what the agent says it wants to do.",
+    note: "chain · tokens · recipient · contract · limit per token",
     optional: false,
   },
   {
     name: "simulation",
-    detail: "eth_call or tenderly. would it revert?",
-    note: "gas estimate · coverage level · caveats · block on revert",
+    detail: "what the exact transaction would really do.",
+    note: "tokens and coins that leave the wallet · who gets them · new allowances · refused if it differs",
     optional: false,
   },
   {
     name: "human approval",
-    detail: "optional. webhook + HMAC. cancel on timeout.",
-    note: "above threshold only · HMAC-signed payload · cancel is the hard default",
+    detail: "above your threshold, or when a contract gives nothing back. no answer means no.",
+    note: "signed for one transaction · opening the link decides nothing",
     optional: true,
   },
   {
-    name: "execution",
-    detail: "signed. broadcast. receipt stored.",
-    note: "audit log recorded · monitor reconciled · receipt stored",
+    name: "sending",
+    detail: "the same transaction, signed and sent.",
+    note: "success · reverted · or unknown, with the hash",
     optional: false,
   },
 ] as const;
@@ -81,7 +81,7 @@ export function Pipeline() {
             marginBottom: "3.5rem",
           }}
         >
-          Four stages. Every transaction. No exceptions.
+          Four stages. If something cannot be checked, the answer is no.
         </p>
 
         {/* Railroad */}

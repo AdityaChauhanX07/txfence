@@ -5,21 +5,21 @@ import { useRef, useEffect, useState } from "react";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const FAILURE_MODES = [
-  { mode: "slippage overrun",              protection: "full"    as const, detail: "enforced at signing — cannot execute if slippage would exceed declared bounds." },
-  { mode: "cross-chain intent replay",     protection: "full"    as const, detail: "chain scoping at policy level — action on unlisted chain is blocked." },
-  { mode: "execute-on-timeout",            protection: "full"    as const, detail: "cancel is the hard default — approval timeout means rejection, not execution." },
-  { mode: "spend cap race condition",      protection: "full"    as const, detail: "two-phase acquire/commit/release cap locking prevents double-spend." },
-  { mode: "simulation-execution div.",     protection: "partial" as const, detail: "output bounds limit damage. state_may_diverge caveat always flagged." },
-  { mode: "unintended proxy target",       protection: "partial" as const, detail: "implementation hash pinning via metadata verification." },
-  { mode: "stale allowlist",              protection: "partial" as const, detail: "contract metadata verification with expiry timestamps." },
-  { mode: "gas estimation failure",        protection: "partial" as const, detail: "minimum buffer multiplier enforced (1.2x default)." },
-  { mode: "MEV sandwich attack",           protection: "full"    as const, detail: "Flashbots and MEV Blocker routing — transactions submitted via protected endpoints." },
-  { mode: "unauthorized approval exec.",   protection: "full"    as const, detail: "HMAC-signed webhooks with cancel-on-timeout — unsigned approvals are rejected." },
-  { mode: "policy configuration bug",      protection: "full"    as const, detail: "Formal verification and adversarial stress testing catch misconfigured policies before deployment." },
-  { mode: "audit trail tampering",         protection: "full"    as const, detail: "Cryptographic hash chaining and Merkle proofs — any modification invalidates subsequent records." },
-  { mode: "behavioral pattern attacks",    protection: "full"    as const, detail: "Temporal rules detect anomalous patterns — spend velocity, failure rate, approval floods over sliding windows." },
-  { mode: "multi-step partial failure",    protection: "full"    as const, detail: "Intent DAG execution poisons downstream steps on failure — no partial execution of dependent steps." },
-] satisfies Array<{ mode: string; protection: "full" | "partial"; detail: string }>;
+  { mode: "calldata that does something else",  protection: "prevented", detail: "the exact transaction is simulated and measured. spending that was not declared is refused." },
+  { mode: "hidden unlimited allowance",         protection: "prevented", detail: "an allowance counts as spending and needs an allowed spender." },
+  { mode: "transfer to an unknown address",     protection: "prevented", detail: "recipients have to be on your list." },
+  { mode: "no answer taken as yes",             protection: "prevented", detail: "an approval that times out is a no." },
+  { mode: "forged or reused approval",          protection: "prevented", detail: "decisions are signed for one transaction, as long as the secret and the link stay private." },
+  { mode: "wrong chain",                        protection: "prevented", detail: "the chain is checked before every transaction." },
+  { mode: "two agents, one budget",             protection: "reduced",   detail: "caps are reserved before sending. in memory they cover one running process." },
+  { mode: "many small transactions",            protection: "reduced",   detail: "caps and rules limit the sum, until the process restarts." },
+  { mode: "chain changes after the check",      protection: "reduced",   detail: "an old check is repeated before sending. a gap of seconds always remains." },
+  { mode: "contract was upgraded",              protection: "reduced",   detail: "code and owner can be pinned. the code behind a proxy is not covered." },
+  { mode: "paying twice after a lost answer",   protection: "reduced",   detail: "an uncertain result is called unknown and keeps the budget reserved." },
+  { mode: "swap at a bad price",                protection: "reduced",   detail: "the minimum amount has to be inside the router call. txfence does not check it." },
+  { mode: "leaked private key",                 protection: "not covered", detail: "whoever has the key can sign without txfence." },
+  { mode: "malicious contract you allowed",     protection: "not covered", detail: "allowing a contract means the agent can lose up to its limits and caps through it." },
+] satisfies Array<{ mode: string; protection: "prevented" | "reduced" | "not covered"; detail: string }>;
 
 // ─── FailureGrid ──────────────────────────────────────────────────────────────
 
@@ -60,7 +60,7 @@ export function FailureGrid() {
             lineHeight: 1.3,
           }}
         >
-          What txfence protects against
+          What it prevents, and what it does not
         </h2>
 
         {/* Subheadline */}
@@ -72,7 +72,7 @@ export function FailureGrid() {
             marginBottom: "2.5rem",
           }}
         >
-          14 documented failure modes. Full or partial protection for each.
+          What txfence prevents, what it only reduces, and what it cannot help with.
         </p>
 
         {/* Column headers */}
@@ -103,7 +103,7 @@ export function FailureGrid() {
               letterSpacing: "0.1em",
               textTransform: "uppercase",
               color: "var(--color-text-tertiary)",
-              minWidth: 72,
+              minWidth: 88,
               textAlign: "right",
             }}
           >
@@ -147,12 +147,14 @@ export function FailureGrid() {
                 style={{
                   fontFamily: "var(--font-mono)",
                   fontSize: 12,
-                  minWidth: 72,
+                  minWidth: 88,
                   textAlign: "right",
                   color:
-                    item.protection === "full"
+                    item.protection === "prevented"
                       ? "var(--color-success)"
-                      : "var(--color-amber)",
+                      : item.protection === "reduced"
+                      ? "var(--color-amber)"
+                      : "var(--color-danger)",
                 }}
               >
                 {item.protection}
@@ -170,7 +172,7 @@ export function FailureGrid() {
             marginTop: "1.5rem",
           }}
         >
-          full — enforced unconditionally · partial — bounded by simulation accuracy
+          prevented, as far as the simulation shows it. more in the security model
         </p>
       </div>
     </section>

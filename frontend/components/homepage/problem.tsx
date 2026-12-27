@@ -161,10 +161,10 @@ export function Problem() {
           }}
         >
           <span style={{ color: "var(--color-text-secondary)" }}>
-            txfence prevents this
+            txfence prevents this within one process
           </span>
           <span style={{ color: "var(--color-text-tertiary)" }}>
-            {" "}·{"  "}cap locking, two-phase acquire/commit/release
+            {" "}·{"  "}the budget is reserved before sending
           </span>
         </div>
       </div>

@@ -1,35 +1,31 @@
-// Temporal policy logic — stateful rules evaluated against a sliding window
-// of pipeline events. Extends the static policy engine with behavioral
-// pattern detection over time.
-//
-// Where static rules ask "is this transaction allowed?" temporal rules ask
-// "is this transaction allowed given everything this agent has done recently?"
+// Rules about what the agent did recently, next to the rules about the single
+// transaction.
 //
 // Examples:
-//   - 3 simulation failures in 1 hour → require human approval
-//   - Same contract called 5 times in 10 minutes → flag for review
-//   - No successful transactions in 2 hours → pause agent
-//   - Spend velocity exceeds 50K USDC in 30 minutes → reject
-//
-// v1: agent behavior and pattern predicates (classes 1 and 2)
-// v2: environmental predicates (gas price, block time drift) — requires oracle
+//   3 failed simulations in 1 hour: ask a human
+//   Same contract called 5 times in 10 minutes: flag for review
+//   More than 50,000 USDC spent in 30 minutes: reject
 
 import type { Action } from '../types/action.js'
-import type { ChainId } from '../types/policy.js'
+import type { ChainId, TokenAmount } from '../types/policy.js'
 import type { PolicyRejectionReason } from '../types/receipt.js'
 
 export type PipelineEventOutcome = {
   status:
+    // On its way: it has passed the rules, but its result is not known yet.
+    | 'pending'
     | 'success'
     | 'policy_rejected'
     | 'simulation_failed'
     | 'simulation_stale'
     | 'approval_timeout'
+    | 'approval_rejected'
     | 'execution_failed'
+    | 'reverted'
+    | 'unknown'
     | 'temporal_rejected'
   rejectionReason?: PolicyRejectionReason
   txHash?: string
-  gasUsed?: string
 }
 
 export type PipelineEvent = {
@@ -39,7 +35,10 @@ export type PipelineEvent = {
   chain: ChainId
   action: Action
   outcome: PipelineEventOutcome
-  spendAmount?: bigint
+  // Measured amounts that left the wallet, or may have when the outcome is unknown.
+  spends?: TokenAmount[]
+  // Rules with the consequence 'flag_for_review' that this action triggered.
+  flags?: string[]
 }
 
 export type EventFilter = {
@@ -54,12 +53,24 @@ export type EventFilter = {
 
 export type EventStore = {
   record: (event: PipelineEvent) => void
+  // Takes one event out again.
+  remove: (id: string) => void
+  // Runs `work` as one step. Nobody else may record anything in between, so that two
+  // payments cannot both pass a rule that has room for one.
+  atomically: <T>(work: () => T) => T
   query: (filter?: EventFilter) => PipelineEvent[]
+  // Must keep pending events, however old they are.
   prune: (olderThan: number) => void
+  // Newest first, without pending events.
   recent: (
     n: number,
     filter?: Omit<EventFilter, 'from' | 'to' | 'windowMs'>,
   ) => PipelineEvent[]
+  // How long events are kept. Rules that look back further cannot work.
+  retentionMs?: number
+  // 'process': the events live in this process only. 'shared': other processes and
+  // later runs see them too.
+  scope?: 'process' | 'shared'
 }
 
 export type TemporalConsequence =
@@ -106,10 +117,20 @@ export type TemporalRule = {
   label?: string
 }
 
+export type TriggeredRule = {
+  rule: TemporalRule
+  label: string
+  details: string
+}
+
 export type TemporalEvaluationResult = {
   triggered: boolean
+  // The triggered rule with the strongest consequence: reject, then
+  // require_approval, then flag_for_review.
   rule?: TemporalRule
   consequence?: TemporalConsequence
   label?: string
   details: string
+  // Every rule that triggered.
+  all: TriggeredRule[]
 }

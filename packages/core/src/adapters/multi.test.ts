@@ -1,67 +1,32 @@
-import { describe, it, expect, vi } from 'vitest'
-import type { SimulationResult } from '../types/simulation.js'
-import type { Action } from '../types/action.js'
-import type { ChainAdapter } from '../agent/adapter.js'
+import { describe, it, expect } from 'vitest'
+import type { AdapterContext } from '../agent/adapter.js'
+import { makeAdapter, makeSimulation, makeTransaction, makeTransfer } from '../testing/fixtures.js'
 import { createMultiChainAdapter } from './multi.js'
 
-// ── fixtures ─────────────────────────────────────────────────────────────────
-
-const passingSimResult: SimulationResult = {
-  success: true,
-  wouldRevert: false,
-  chain: 'ethereum',
-  simulatedAtBlock: 1000,
-  gasEstimate: 100000n,
-  gasBufferApplied: 1.3,
-  coverageLevel: 'basic',
-  caveats: ['state_may_diverge'],
-  provider: 'eth_call',
-}
-
-const baseAction: Action = {
-  kind: 'swap',
-  chain: 'ethereum',
-  from: { token: 'USDC', amount: 100n, decimals: 6 },
-  to: 'ETH',
-  via: '0xUNISWAP',
-  maxSlippage: 50,
-}
-
-// ── createMultiChainAdapter ───────────────────────────────────────────────────
+const context: AdapterContext = { rpcUrl: 'https://rpc.example', from: '0x1', tokens: [], gasBufferMultiplier: 1 }
+const onEthereum = makeTransaction(makeTransfer())
+const onBase = { ...onEthereum, chain: 'base' as const }
 
 describe('createMultiChainAdapter', () => {
-  it('routes to the correct adapter based on action chain', async () => {
-    const ethereumSim = vi.fn().mockResolvedValue({ ...passingSimResult, chain: 'ethereum' })
-    const solanaSim = vi.fn().mockResolvedValue({ ...passingSimResult, chain: 'solana' })
-    const ethereumAdapter: ChainAdapter = { simulate: ethereumSim }
-    const solanaAdapter: ChainAdapter = { simulate: solanaSim }
+  it('routes to the correct adapter based on the chain', async () => {
+    const ethereum = makeAdapter()
+    const base = makeAdapter({ simulate: async () => makeSimulation(makeTransfer(), { chain: 'base' }) })
+    const multi = createMultiChainAdapter({ ethereum, base })
 
-    const multi = createMultiChainAdapter({ ethereum: ethereumAdapter, solana: solanaAdapter })
+    await multi.prepare(makeTransfer(), context)
+    expect((await multi.simulate(onEthereum, context)).chain).toBe('ethereum')
+    expect(ethereum.prepare).toHaveBeenCalledOnce()
+    expect(base.prepare).not.toHaveBeenCalled()
 
-    const ethAction: Action = { ...baseAction, chain: 'ethereum' }
-    await multi.simulate(ethAction, 'ethereum', 'https://rpc.ethereum.com')
-    expect(ethereumSim).toHaveBeenCalledOnce()
-    expect(solanaSim).not.toHaveBeenCalled()
-
-    const solanaAction: Action = { ...baseAction, chain: 'solana' }
-    await multi.simulate(solanaAction, 'solana', 'https://rpc.solana.com')
-    expect(solanaSim).toHaveBeenCalledOnce()
+    expect((await multi.simulate(onBase, context)).chain).toBe('base')
+    await multi.send({ raw: '0x', hash: '0x' }, { chain: 'base', rpcUrl: '', mevProtection: 'none' })
+    expect(base.send).toHaveBeenCalledOnce()
+    expect(ethereum.send).not.toHaveBeenCalled()
   })
 
   it('throws a descriptive error when no adapter is registered for the chain', async () => {
-    const multi = createMultiChainAdapter({ ethereum: { simulate: vi.fn() } })
-
-    const action: Action = { ...baseAction, chain: 'solana' }
-    await expect(multi.simulate(action, 'solana', 'https://rpc.solana.com')).rejects.toThrow('solana')
-    await expect(multi.simulate(action, 'solana', 'https://rpc.solana.com')).rejects.toThrow('ethereum')
-  })
-
-  it('returns the simulation result from the adapter', async () => {
-    const mockResult: SimulationResult = { ...passingSimResult, gasEstimate: 999n }
-    const adapter: ChainAdapter = { simulate: vi.fn().mockResolvedValue(mockResult) }
-
-    const multi = createMultiChainAdapter({ ethereum: adapter })
-    const result = await multi.simulate(baseAction, 'ethereum', 'https://rpc.ethereum.com')
-    expect(result).toEqual(mockResult)
+    const multi = createMultiChainAdapter({ ethereum: makeAdapter() })
+    await expect(multi.simulate(onBase, context)).rejects.toThrow(/base.*ethereum/)
+    expect(multi.supportsMevProtection?.('flashbots', 'base')).toBe(false)
   })
 })

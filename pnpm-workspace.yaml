@@ -1,13 +1,13 @@
 packages:
   - "packages/*"
-  - "packages/integration"
-  - "packages/mcp"
-  - "packages/cli"
-  - "packages/react"
-  - "packages/monitor"
-  - "packages/verify"
-  - "packages/provenance"
-  - "examples"
   - "examples/treasury-agent"
-  - "packages/scripts"
   - "frontend"
+
+# Patched versions of packages that others still ask for in an older one.
+overrides:
+  vite: ^8.1.7
+  "next>postcss": ^8.5.23
+  # Nextra 4.6 fails with newer versions of zod.
+  "nextra>zod": 4.3.6
+  "nextra-theme-docs>zod": 4.3.6
+  "solc>tmp": ^0.2.6

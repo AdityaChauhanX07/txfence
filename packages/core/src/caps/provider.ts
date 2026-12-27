@@ -1,6 +1,6 @@
 export type CapLockResult =
   | { granted: true; lockId: string }
-  | { granted: false; reason: 'absolute_cap_exceeded' | 'rolling_window_exceeded' }
+  | { granted: false; reason: 'absolute_cap_exceeded' | 'rolling_window_exceeded' | 'token_mismatch' }
 
 export type RollingWindowConfig = {
   windowMs: number
@@ -58,9 +58,18 @@ export type CapInspection = {
 }
 
 export type CapLockProvider = {
+  // 'process': the caps live in this process only. 'shared': they hold across processes.
+  scope: 'process' | 'shared'
+  // The caps this provider enforces. They must match the policy.
+  caps: CapConfig[]
   acquire: (capId: string, amount: bigint, token: string) => Promise<CapLockResult>
+  // Gives a reservation back. Doing it twice has no further effect.
   release: (capId: string, lockId: string, amount: bigint) => Promise<void>
+  // Turns a reservation into spending. Doing it twice has no further effect.
   commit: (capId: string, lockId: string, amount: bigint) => Promise<void>
   onCapWarning?: (event: CapWarningEvent) => void
   inspect?: (capId: string) => Promise<CapInspection>
 }
+
+export const capToken = (cap: CapConfig): string | undefined =>
+  cap.absoluteCap?.token ?? cap.rollingWindow?.token

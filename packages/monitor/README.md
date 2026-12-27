@@ -1,3 +1,5 @@
+> **Paused.** This package is not part of the 0.2.0 release. It has known problems and must not be used with real funds.
+
 # @txfence/monitor
 
 On-chain reconciliation monitor for txfence agents. Watches known agent addresses by scanning blocks and alerts when transactions appear on-chain that were not recorded in the receipt store.

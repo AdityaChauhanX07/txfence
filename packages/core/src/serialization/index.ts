@@ -3,6 +3,7 @@ export {
   reviveTokenAmount,
   revivePolicy,
   reviveAction,
+  reviveEvaluation,
   reviveSimulationResult,
   reviveSuccessReceipt,
 } from './revival.js'

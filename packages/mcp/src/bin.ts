@@ -1,7 +1,13 @@
 #!/usr/bin/env node
-import { resolve } from 'path'
+import { resolve } from 'node:path'
 import { loadConfig } from './config.js'
 import { startServer } from './server.js'
+import { packageVersion } from './version.js'
+
+if (process.argv.includes('--version')) {
+  console.log(packageVersion)
+  process.exit(0)
+}
 
 const configArgIndex = process.argv.indexOf('--config')
 const configArg = configArgIndex !== -1 ? process.argv[configArgIndex + 1] : undefined

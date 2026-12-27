@@ -1,184 +1,66 @@
-#!/usr/bin/env npx tsx
-// Treasury agent example — dry run mode
-// Demonstrates the full txfence pipeline without executing real transactions.
-// Set AGENT_PRIVATE_KEY and ETHEREUM_RPC_URL to enable real execution.
+// A treasury agent that pays a supplier. Nothing is sent unless you pass --execute.
+// Use a local copy of the chain (see README.md), not a wallet with real money.
 
+import { fileURLToPath } from 'node:url'
 import {
   createAgent,
-  createMemoryCapLockProvider,
-  createMemoryApprovalProvider,
   createFileReceiptStore,
+  createMemoryApprovalProvider,
+  createMemoryCapLockProvider,
+  tokenAmount,
 } from '@txfence/core'
-import type { TransferAction, SwapAction } from '@txfence/core'
-import { simulateEvmAction } from '@txfence/evm'
+import type { Action } from '@txfence/core'
 import { createFileAuditLog } from '@txfence/audit'
-import { treasuryPolicy, treasuryCapConfig, UNISWAP_V3_ROUTER } from './policy.js'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { dirname } from 'node:path'
+import { createEvmAdapter, privateKeySigner } from '@txfence/evm'
+import { SUPPLIER, treasuryCaps, treasuryPolicy, USDC } from './policy.js'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const RPC_URL = process.env.ETHEREUM_RPC_URL ?? 'https://ethereum.publicnode.com'
-const DATA_DIR = resolve(__dirname, './data')
+const execute = process.argv.includes('--execute')
+const key = process.env['AGENT_PRIVATE_KEY']
+if (key === undefined) throw new Error('set AGENT_PRIVATE_KEY, for example to a test key of anvil')
 
-// Storage
-const receiptStore = createFileReceiptStore(`${DATA_DIR}/receipts.jsonl`)
-const auditLog = createFileAuditLog(`${DATA_DIR}/audit.jsonl`)
+const data = (name: string): string => fileURLToPath(new URL(`./data/${name}`, import.meta.url))
+const approvals = createMemoryApprovalProvider()
 
-// Cap locking — in-memory for this example
-// In production: use createRedisCapLockProvider for multi-agent environments
-const capLockProvider = createMemoryCapLockProvider(treasuryCapConfig, {
-  onCapWarning: (event) => {
-    console.warn(
-      `[CAP WARNING] ${event.capId} ${event.type}: ` +
-      `${event.pctUsed}% of ${event.capAmount} ${event.token} consumed`,
-    )
-  },
+const agent = createAgent({
+  policy: treasuryPolicy,
+  rpcUrls: { ethereum: process.env['ETHEREUM_RPC_URL'] ?? 'http://127.0.0.1:8545' },
+  adapters: { ethereum: createEvmAdapter() },
+  signer: privateKeySigner(key as `0x${string}`),
+  capLockProvider: createMemoryCapLockProvider(treasuryCaps, {
+    onCapWarning: cap => console.warn(`  ${cap.pctUsed}% of the cap "${cap.capId}" is used`),
+  }),
+  approvalProvider: approvals,
+  receiptStore: createFileReceiptStore(data('receipts.jsonl')),
+  auditLog: createFileAuditLog(data('audit.jsonl')),
 })
 
-// Approval provider — memory for this example
-// In production: use createWebhookApprovalProvider
-const approvalProvider = createMemoryApprovalProvider()
-
-// Create the agent
-const agent = createAgent(
-  {
-    chains: ['ethereum'],
-    policies: treasuryPolicy,
-    signer: {
-      // Placeholder signer — replace with privateKeySigner for real execution
-      address: '0x0000000000000000000000000000000000000000' as `0x${string}`,
-      sign: async () => { throw new Error('signing not configured — set AGENT_PRIVATE_KEY') },
-    },
-  },
-  { ethereum: { simulate: simulateEvmAction } },
-  { ethereum: RPC_URL },
-  undefined,           // no executor — dry run
-  capLockProvider,
-  undefined,           // no metadata verifier
-  approvalProvider,
-  receiptStore,
-  auditLog,
-)
-
-async function runExample(): Promise<void> {
-  console.log('\n=== txfence Treasury Agent Example ===\n')
-  console.log(`RPC: ${RPC_URL}`)
-  console.log(`Data: ${DATA_DIR}`)
-  console.log('\nRunning in dry-run mode. Set AGENT_PRIVATE_KEY to enable real execution.\n')
-
-  // Example 1: Small USDC transfer — should pass all checks
-  console.log('--- Example 1: Small transfer (should pass policy) ---')
-  const smallTransfer: TransferAction = {
-    kind: 'transfer',
-    chain: 'ethereum',
-    token: { token: 'USDC', amount: 1_000_000_000n, decimals: 6 }, // 1,000 USDC
-    to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+// Stands in for a person. In production the decision is made outside this program,
+// see createApprovalServer in the guide.
+const approver = setInterval(() => {
+  for (const { token, spends } of approvals.pending()) {
+    console.log(`  approved by hand: ${spends.map(s => `${s.amount} ${s.token}`).join(', ')}`)
+    approvals.decide(token, 'approved')
   }
+}, 100)
 
-  const result1 = await agent.submit({ action: smallTransfer, policy: treasuryPolicy })
-  console.log(`Status: ${result1.status}`)
-  if (result1.status === 'policy_rejected') {
-    console.log(`Rejected: ${result1.evaluation.rejectionReason}`)
-  } else if (result1.status === 'execution_failed') {
-    console.log('Dry run complete — policy passed, simulation passed. Set AGENT_PRIVATE_KEY to execute.')
-  } else if (result1.status === 'simulation_failed') {
-    console.log(`Simulation failed — check RPC connectivity`)
+const pay = (amount: string, to: string): Action =>
+  ({ kind: 'transfer', chain: 'ethereum', token: tokenAmount(amount, USDC), to })
+
+const attempts: Array<[string, Action]> = [
+  ['25 USDC to the supplier', pay('25', SUPPLIER)],
+  ['500 USDC to the supplier, which needs approval', pay('500', SUPPLIER)],
+  ['5000 USDC to the supplier, which is over the limit', pay('5000', SUPPLIER)],
+  ['25 USDC to somebody else', pay('25', '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC')],
+]
+
+for (const [name, action] of attempts) {
+  console.log(name)
+  if (!execute) {
+    const { wouldProceed, blockers } = await agent.dryRun(action)
+    console.log(wouldProceed ? '  would be sent' : `  would not be sent now: ${blockers.map(b => b.message).join('; ')}`)
+    continue
   }
-
-  // Example 2: Transfer over per-tx cap — should be rejected
-  console.log('\n--- Example 2: Large transfer (should exceed per-tx cap) ---')
-  const largeTransfer: TransferAction = {
-    kind: 'transfer',
-    chain: 'ethereum',
-    token: { token: 'USDC', amount: 20_000_000_000n, decimals: 6 }, // 20,000 USDC
-    to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-  }
-
-  const result2 = await agent.submit({ action: largeTransfer, policy: treasuryPolicy })
-  console.log(`Status: ${result2.status}`)
-  if (result2.status === 'policy_rejected') {
-    console.log(`Rejected: ${result2.evaluation.rejectionReason}`)
-  }
-
-  // Example 3: Swap via Uniswap V3 — allowed contract
-  console.log('\n--- Example 3: Swap via Uniswap V3 (allowed contract) ---')
-  const uniswapSwap: SwapAction = {
-    kind: 'swap',
-    chain: 'ethereum',
-    from: { token: 'USDC', amount: 5_000_000_000n, decimals: 6 }, // 5,000 USDC
-    to: 'ETH',
-    via: UNISWAP_V3_ROUTER,
-    maxSlippage: 50, // 0.5%
-  }
-
-  const result3 = await agent.submit({ action: uniswapSwap, policy: treasuryPolicy })
-  console.log(`Status: ${result3.status}`)
-  if (result3.status === 'policy_rejected') {
-    console.log(`Rejected: ${result3.evaluation.rejectionReason}`)
-  } else if (result3.status === 'execution_failed') {
-    console.log('Dry run complete — policy passed, simulation passed. Set AGENT_PRIVATE_KEY to execute.')
-  } else if (result3.status === 'simulation_failed') {
-    console.log(`Simulation failed: coverage=${result3.simulation.coverageLevel}`)
-  }
-
-  // Example 4: Swap via unlisted contract — should be rejected
-  console.log('\n--- Example 4: Swap via unlisted contract (should be rejected) ---')
-  const unlistedSwap: SwapAction = {
-    kind: 'swap',
-    chain: 'ethereum',
-    from: { token: 'USDC', amount: 1_000_000_000n, decimals: 6 },
-    to: 'ETH',
-    via: '0xDEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEF',
-    maxSlippage: 50,
-  }
-
-  const result4 = await agent.submit({ action: unlistedSwap, policy: treasuryPolicy })
-  console.log(`Status: ${result4.status}`)
-  if (result4.status === 'policy_rejected') {
-    console.log(`Rejected: ${result4.evaluation.rejectionReason}`)
-  }
-
-  // Example 5: Check approval threshold — short timeout so demo doesn't block
-  console.log('\n--- Example 5: High-value transfer (triggers approval timeout) ---')
-  const highValueTransfer: TransferAction = {
-    kind: 'transfer',
-    chain: 'ethereum',
-    token: { token: 'USDC', amount: 60_000_000_000n, decimals: 6 }, // 60,000 USDC
-    to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-  }
-
-  // Raise per-tx cap and shorten approval window so the demo doesn't wait 60 s
-  const highCapPolicy = {
-    ...treasuryPolicy,
-    maxSpendPerTx: { token: 'USDC', amount: 100_000_000_000n, decimals: 6 },
-    humanApprovalTimeoutMs: 200,
-  }
-
-  const result5 = await agent.submit({ action: highValueTransfer, policy: highCapPolicy })
-  console.log(`Status: ${result5.status}`)
-  if (result5.status === 'approval_timeout') {
-    console.log('Approval timed out (no approver configured in dry-run mode)')
-  } else if (result5.status === 'simulation_stale') {
-    console.log(`Simulation stale by ${result5.stalenessMs}ms — re-simulate before retrying`)
-  }
-
-  // Summary
-  console.log('\n=== Summary ===')
-  console.log(`Receipts stored: ${DATA_DIR}/receipts.jsonl`)
-  console.log(`Audit log:       ${DATA_DIR}/audit.jsonl`)
-
-  const allEntries = await auditLog.query()
-  console.log(`Total decisions recorded: ${allEntries.length}`)
-  const byStatus = allEntries.reduce((acc, e) => {
-    const s = e.outcome.status
-    acc[s] = (acc[s] ?? 0) + 1
-    return acc
-  }, {} as Record<string, number>)
-  Object.entries(byStatus).forEach(([status, count]) => {
-    console.log(`  ${status}: ${count}`)
-  })
-  console.log('\n(execution_failed = dry run complete in this example)')
+  const result = await agent.submit(action)
+  console.log(`  ${result.status}${result.status === 'policy_rejected' ? `: ${result.evaluation.message}` : ''}`)
 }
-
-runExample().catch(console.error)
+clearInterval(approver)

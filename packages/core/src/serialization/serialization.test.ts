@@ -7,7 +7,9 @@ import {
   reviveSimulationResult,
   reviveSuccessReceipt,
 } from './revival.js'
-import type { TransferAction } from '@txfence/core'
+import type { TransferAction } from '../types/action.js'
+import type { Policy } from '../types/policy.js'
+import { eth, makeCall, makePolicy, makeReceipt, makeSwap, makeTransfer, USDC, FRIEND, usdc } from '../testing/fixtures.js'
 
 describe('bigintReplacer', () => {
   it('converts bigint to string', () => {
@@ -67,6 +69,41 @@ describe('revivePolicy', () => {
     revivePolicy(policy)
     expect((policy['maxSpendPerTx'] as Record<string, unknown>)['amount']).toBe(1000n)
     expect((policy['humanApprovalThreshold'] as Record<string, unknown>)['amount']).toBe(10000n)
+  })
+})
+
+describe('a value written to JSON and read back is the same', () => {
+  const copy = (value: unknown) => JSON.parse(serializeWithBigInt(value)) as Record<string, unknown>
+
+  it('for receipts of every kind of action, with the measured effect', () => {
+    for (const action of [
+      makeTransfer(),
+      makeSwap(),
+      makeCall({ value: eth(1n), spend: [usdc(5n)] }),
+      makeCall({ contract: USDC, method: 'approve(address,uint256)', args: [FRIEND, '7'] }),
+    ]) {
+      const receipt = makeReceipt(action, {
+        policyEvaluation: { passed: true, stage: 'measured', checksRun: [], spends: [usdc(5n)] },
+      })
+      expect(reviveSuccessReceipt(copy(receipt))).toEqual(receipt)
+    }
+  })
+
+  it('for a policy with caps and temporal rules', () => {
+    const policy: Policy = makePolicy({
+      capLocks: [{
+        capId: 'daily',
+        absoluteCap: { token: 'USDC', maxAmount: 5n },
+        rollingWindow: { token: 'USDC', maxAmount: 5n, windowMs: 1000 },
+      }],
+      temporalRules: [{
+        predicate: { kind: 'spend_velocity', windowMs: 1000, maxAmount: 5n, token: 'USDC' },
+        consequence: { kind: 'reject' },
+      }],
+    })
+    const revived = copy(policy)
+    revivePolicy(revived)
+    expect(revived).toEqual(policy)
   })
 })
 

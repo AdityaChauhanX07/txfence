@@ -5,94 +5,20 @@ import { Clipboard, Check } from "lucide-react";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
-type PkgTag = "Core" | "Chain" | "Infra" | "Tooling" | "Dev";
+type PkgTag = "Core" | "Chain" | "Tooling";
 
 interface Pkg {
   name: string;
   role: string;
   tag: PkgTag;
-  noInstall?: boolean;
-  dashed?: boolean;
 }
 
 const PACKAGES: Pkg[] = [
-  {
-    name: "@txfence/core",
-    role: "Policy engine, agent orchestration, cap locking, receipt storage, webhook approval",
-    tag: "Core",
-  },
-  {
-    name: "@txfence/evm",
-    role: "EVM chain adapter with Tenderly deep simulation (Ethereum, Arbitrum, Optimism, Base)",
-    tag: "Chain",
-  },
-  {
-    name: "@txfence/solana",
-    role: "Solana chain adapter with Jupiter and aggregator compatibility",
-    tag: "Chain",
-  },
-  {
-    name: "@txfence/cosmos",
-    role: "Cosmos chain adapter (Cosmos Hub, Osmosis), IBC-ready",
-    tag: "Chain",
-  },
-  {
-    name: "@txfence/redis",
-    role: "Redis-backed cap lock provider with atomic Lua scripts for multi-agent environments",
-    tag: "Infra",
-  },
-  {
-    name: "@txfence/storage-pg",
-    role: "PostgreSQL receipt storage with idempotent upserts and indexed queries",
-    tag: "Infra",
-  },
-  {
-    name: "@txfence/storage-sqlite",
-    role: "SQLite receipt storage for local development and single-process staging",
-    tag: "Infra",
-  },
-  {
-    name: "@txfence/audit",
-    role: "Append-only audit log capturing every policy decision, rejection, and execution outcome",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/monitor",
-    role: "On-chain reconciliation monitor — detects unrecorded transactions and chain reorgs",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/verify",
-    role: "Formal policy verification — bounded model checking, counterexample generation, and adversarial stress testing",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/provenance",
-    role: "Cryptographic provenance chains with hash chaining, Merkle proofs, and tamper-evident audit trails",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/mcp",
-    role: "MCP server exposing txfence as tools for any MCP-compatible AI assistant",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/cli",
-    role: "Command-line interface: simulate, submit, diff, and check policies from the terminal",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/react",
-    role: "Seven React hooks (useAgent, useSubmit, useSimulate, useReceipt, useDryRun, useIntentSubmit, useAgentHealth) for building frontends on top of txfence agents",
-    tag: "Tooling",
-  },
-  {
-    name: "@txfence/integration",
-    role: "Anvil integration tests and more packages in development",
-    tag: "Dev",
-    noInstall: true,
-    dashed: true,
-  },
+  { name: "@txfence/core",  role: "Policy, checks, approvals, caps and results", tag: "Core" },
+  { name: "@txfence/evm",   role: "Builds, simulates, signs and sends on Ethereum, Arbitrum, Optimism and Base", tag: "Chain" },
+  { name: "@txfence/audit", role: "A log of every decision", tag: "Tooling" },
+  { name: "@txfence/mcp",   role: "MCP server that lets an assistant propose transactions within your policy", tag: "Tooling" },
+  { name: "@txfence/cli",   role: "The txfence command: check, simulate and send from the terminal", tag: "Tooling" },
 ];
 
 // ─── PackageGrid ──────────────────────────────────────────────────────────────
@@ -141,7 +67,7 @@ export function PackageGrid() {
             lineHeight: 1.3,
           }}
         >
-          14 packages. One mission.
+          Five packages.
         </h2>
 
         {/* Subheadline */}
@@ -153,7 +79,7 @@ export function PackageGrid() {
             marginBottom: "2.5rem",
           }}
         >
-          Everything you need to deploy policy-gated autonomous agents across chains.
+          The packages for Solana, Cosmos, React and others are paused.
         </p>
 
         {/* Package list */}
@@ -161,7 +87,7 @@ export function PackageGrid() {
           {PACKAGES.map((pkg, i) => {
             const isHovered = hoveredIndex === i;
             const isCopied = copiedIndex === i;
-            const showInstall = isHovered && !pkg.noInstall;
+            const showInstall = isHovered;
 
             return (
               <div
@@ -191,9 +117,7 @@ export function PackageGrid() {
                     style={{
                       fontFamily: "var(--font-mono)",
                       fontSize: 13,
-                      color: pkg.dashed
-                        ? "var(--color-text-tertiary)"
-                        : isHovered
+                      color: isHovered
                         ? "var(--color-text-primary)"
                         : "var(--color-text-secondary)",
                       transition: "color 0.15s ease",

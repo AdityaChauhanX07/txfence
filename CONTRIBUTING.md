@@ -2,99 +2,51 @@
 
 ## Setup
 
-Requires Node.js 20+ and pnpm 9+.
+You need Node.js 22 or newer and pnpm 10.
 
 ```bash
 git clone https://github.com/AdityaChauhanX07/txfence.git
 cd txfence
 pnpm install
-```
-
-## Project structure
-packages/
-core/         policy engine, agent orchestration, cap locking, receipt storage
-evm/          EVM chain adapter (Ethereum, Arbitrum, Optimism, Base)
-solana/       Solana chain adapter
-redis/        Redis-backed cap lock provider
-mcp/          MCP server
-cli/          command-line interface
-react/        React hooks
-integration/  Anvil integration tests (not published)
-docs/
-failure-taxonomy.md
-technical-essay.md
-examples/
-evm-swap.ts
-
-## Development workflow
-
-Start the development environment (Anvil + test watcher):
-```bash
-pnpm dev
-```
-
-This starts:
-- Anvil forking Ethereum mainnet (if Foundry is installed)
-- vitest in watch mode for @txfence/core
-
-Set ETHEREUM_RPC_URL to use a specific RPC endpoint:
-```bash
-ETHEREUM_RPC_URL=https://your-rpc.com pnpm dev
-```
-
-Run all tests:
-```bash
-pnpm test
-```
-
-Run tests for a specific package:
-```bash
-cd packages/core && pnpm test
-```
-
-Build all packages:
-```bash
 pnpm build
 ```
 
-Type check a specific package:
+## Project structure
+
+| Folder | Content |
+|---|---|
+| `packages/core` | policy, checks, agent, approvals, caps |
+| `packages/evm` | building, simulating, signing and sending on Ethereum-type chains |
+| `packages/audit` | audit log |
+| `packages/mcp` | MCP server and config file |
+| `packages/cli` | the `txfence` command |
+| `packages/integration` | end-to-end tests on a local chain, not published |
+| `docs` | documentation, also shown on the website |
+| `frontend` | website |
+
+The other packages are paused. They are not built or tested, and many of them no longer match the current types.
+
+## Checks
+
 ```bash
-cd packages/core && npx tsc --noEmit
+pnpm typecheck
+pnpm test
+pnpm test:e2e
 ```
 
-## Running integration tests
+`pnpm test:e2e` starts its own local chain with anvil, which is installed with the other dependencies. It needs no endpoint and no real key. Never use a real key or a public network in a test.
 
-Integration tests require a local Anvil node. Install Foundry, then:
+The tests also run every code block of the README and type check those in `docs/` and in the package READMEs.
 
-```bash
-anvil --fork-url https://ethereum.publicnode.com --port 8545 --host 0.0.0.0 --block-time 1
-```
+## Before you propose a change
 
-In a separate terminal:
-```bash
-cd packages/integration && pnpm test
-```
+- The three commands above pass on Node.js 22 and 24.
+- A fix comes with a test that fails without it.
+- When something is missing, unknown or cannot be checked, the answer is no. A protection is never skipped silently.
+- Nothing that sends a transaction accepts a policy from its caller.
+- `@txfence/core` stays free of code for a particular chain.
 
-## Adding a new chain adapter
-
-1. Create `packages/{chain}/` following the structure of `packages/evm/`
-2. Implement `simulate{Chain}Action` matching the `ChainAdapter` interface from `@txfence/core`
-3. Implement `execute{Chain}Action` and a signer helper
-4. Export everything from `src/index.ts`
-5. Add the package to `pnpm-workspace.yaml`
-
-## Before submitting a PR
-
-- All tests pass: `pnpm test`
-- No type errors: type check the packages you modified
-- New code has tests
-- New public APIs are exported from `src/index.ts`
-
-## Design principles
-
-txfence makes hard, opinionated calls. Before proposing a change to core behavior, read `docs/technical-essay.md` and `docs/failure-taxonomy.md`. Changes to the policy engine, simulation contract, or receipt format need strong justification — these are the primitives that institutional users depend on.
-
-The policy engine is pure TypeScript with no chain dependencies. Keep it that way. Chain-specific logic belongs in adapters, not in core.
+[Why it is built this way](docs/design.md) explains the reasons.
 
 ## Release process
 
@@ -120,8 +72,8 @@ pnpm release
 
 **Bump type guide:**
 - `patch` — bug fixes, documentation, internal refactors with no API change
-- `minor` — new features, new exports, backward-compatible additions
-- `major` — breaking changes to existing public APIs
+- `minor` — new features and, before version 1.0, breaking changes
+- `major` — breaking changes from version 1.0 on
 
 **Do not manually edit package.json versions.** Let changesets manage them.
 

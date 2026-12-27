@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "React hooks for txfence. Build operator UIs and approval dashboards on top of a txfence agent without re-implementing pipeline state machine logic.",
   "type": "module",
-  "private": false,
+  "private": true,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,18 +25,21 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@txfence/core": "0.1.2"
+    "@txfence/core": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "^4.1.5",
-    "@testing-library/react": "^14.0.0",
+    "@testing-library/react": "^14.3.1",
     "@testing-library/react-hooks": "^8.0.1",
-    "@types/react": "^18.0.0",
-    "react": "^18.0.0",
-    "react-dom": "^18.0.0",
-    "jsdom": "^24.0.0"
+    "@types/react": "^18.3.33",
+    "jsdom": "^24.1.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "react": "^18.0.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

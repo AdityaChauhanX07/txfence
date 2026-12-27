@@ -1,6 +1,7 @@
 export { createRegistry, defaultRegistry } from './registry.js'
 export {
   asset,
+  token,
   protocol,
   maxSpend,
   getAsset,

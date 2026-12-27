@@ -1,37 +1,25 @@
 #!/usr/bin/env node
 
 import { Command } from 'commander'
-import { makeSimulateCommand } from './commands/simulate.js'
-import { makeCheckPolicyCommand } from './commands/check-policy.js'
-import { makeSubmitCommand } from './commands/submit.js'
-import { makeReceiptCommand } from './commands/receipt.js'
+import { makeCheckPolicyCommand, makeDryRunCommand, makeSimulateCommand, makeSubmitCommand } from './commands/action.js'
+import { makeDiffCommand, makeReplayCommand } from './commands/compare.js'
 import { makeInitCommand } from './commands/init.js'
-import { makeDiffCommand } from './commands/diff.js'
-import { makeDryRunCommand } from './commands/dry-run.js'
-import { makePolicySnapshotCommand } from './commands/policy-snapshot.js'
+import { makePolicySnapshotCommand, makeReceiptCommand } from './commands/inspect.js'
 import { makeIntentCommand } from './commands/intent.js'
-import { makeReplayCommand } from './commands/replay.js'
-import { makeVerifyCommand } from './commands/verify.js'
-import { makeStressTestCommand } from './commands/stress-test.js'
-import { makeProvenanceCommand } from './commands/provenance.js'
+import { packageVersion } from './version.js'
 
-const program = new Command()
+await new Command()
   .name('txfence')
-  .description('txfence CLI — policy checking, simulation, and execution for on-chain agents')
-  .version('0.0.1')
-
-program.addCommand(makeSimulateCommand())
-program.addCommand(makeCheckPolicyCommand())
-program.addCommand(makeSubmitCommand())
-program.addCommand(makeReceiptCommand())
-program.addCommand(makeInitCommand())
-program.addCommand(makeDiffCommand())
-program.addCommand(makeDryRunCommand())
-program.addCommand(makePolicySnapshotCommand())
-program.addCommand(makeIntentCommand())
-program.addCommand(makeReplayCommand())
-program.addCommand(makeVerifyCommand())
-program.addCommand(makeStressTestCommand())
-program.addCommand(makeProvenanceCommand())
-
-program.parse(process.argv)
+  .description('Checks transactions against a policy before an agent sends them')
+  .version(packageVersion)
+  .addCommand(makeInitCommand())
+  .addCommand(makeCheckPolicyCommand())
+  .addCommand(makeSimulateCommand())
+  .addCommand(makeDryRunCommand())
+  .addCommand(makeSubmitCommand())
+  .addCommand(makeIntentCommand())
+  .addCommand(makeReceiptCommand())
+  .addCommand(makeDiffCommand())
+  .addCommand(makeReplayCommand())
+  .addCommand(makePolicySnapshotCommand())
+  .parseAsync(process.argv)

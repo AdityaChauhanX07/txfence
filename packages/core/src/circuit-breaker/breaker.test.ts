@@ -2,39 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createCircuitBreaker } from './breaker.js'
 import { wrapAdapterWithCircuitBreaker } from './wrap-adapter.js'
 import type { ChainAdapter } from '../agent/adapter.js'
-import type { SimulationResult } from '../types/simulation.js'
-import type { Action } from '../types/action.js'
+import { failedSimulation, makeAdapter, makeSimulation, makeTransaction, makeTransfer } from '../testing/fixtures.js'
 
-const makeSuccessResult = (): SimulationResult => ({
-  success: true,
-  wouldRevert: false,
-  chain: 'ethereum',
-  simulatedAtBlock: 100,
-  gasEstimate: 21000n,
-  gasBufferApplied: 1.2,
-  coverageLevel: 'basic',
-  caveats: [],
-  provider: 'eth_call',
-})
-
-const makeRevertResult = (): SimulationResult => ({
-  success: false,
-  wouldRevert: true,
-  chain: 'ethereum',
-  simulatedAtBlock: 100,
-  gasEstimate: 0n,
-  gasBufferApplied: 1.0,
-  coverageLevel: 'basic',
-  caveats: [],
-  provider: 'eth_call',
-})
-
-const testAction: Action = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'ETH', amount: 1n, decimals: 18 },
-  to: '0x2',
-}
+const makeSuccessResult = () => makeSimulation(makeTransfer())
+const makeRevertResult = () => failedSimulation(makeTransfer())
+const testTransaction = makeTransaction(makeTransfer())
+const context = { rpcUrl: 'http://rpc', from: testTransaction.from, tokens: [], gasBufferMultiplier: 1.2 }
 
 describe('createCircuitBreaker', () => {
   it('starts in closed state', () => {
@@ -134,20 +107,20 @@ describe('createCircuitBreaker', () => {
 })
 
 describe('wrapAdapterWithCircuitBreaker', () => {
-  let simulate: ReturnType<typeof vi.fn>
+  const simulate = vi.fn<ChainAdapter['simulate']>()
   let adapter: ChainAdapter
   let breaker: ReturnType<typeof createCircuitBreaker>
 
   beforeEach(() => {
-    simulate = vi.fn()
-    adapter = { simulate: simulate as ChainAdapter['simulate'] }
+    simulate.mockReset()
+    adapter = makeAdapter({ simulate })
     breaker = createCircuitBreaker({ failureThreshold: 2 })
   })
 
   it('passes through to adapter when breaker is closed', async () => {
     simulate.mockResolvedValue(makeSuccessResult())
     const wrapped = wrapAdapterWithCircuitBreaker(adapter, breaker, 'ethereum')
-    const result = await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    const result = await wrapped.simulate(testTransaction, context)
     expect(result.success).toBe(true)
     expect(simulate).toHaveBeenCalledOnce()
   })
@@ -157,7 +130,7 @@ describe('wrapAdapterWithCircuitBreaker', () => {
     breaker.recordFailure()
     expect(breaker.isOpen()).toBe(true)
     const wrapped = wrapAdapterWithCircuitBreaker(adapter, breaker, 'ethereum')
-    const result = await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    const result = await wrapped.simulate(testTransaction, context)
     expect(result.success).toBe(false)
     expect(result.coverageLevel).toBe('none')
     expect(simulate).not.toHaveBeenCalled()
@@ -167,7 +140,7 @@ describe('wrapAdapterWithCircuitBreaker', () => {
     simulate.mockResolvedValue(makeSuccessResult())
     const recordSuccess = vi.spyOn(breaker, 'recordSuccess')
     const wrapped = wrapAdapterWithCircuitBreaker(adapter, breaker, 'ethereum')
-    await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    await wrapped.simulate(testTransaction, context)
     expect(recordSuccess).toHaveBeenCalledOnce()
   })
 
@@ -175,7 +148,7 @@ describe('wrapAdapterWithCircuitBreaker', () => {
     simulate.mockResolvedValue(makeRevertResult())
     const recordFailure = vi.spyOn(breaker, 'recordFailure')
     const wrapped = wrapAdapterWithCircuitBreaker(adapter, breaker, 'ethereum')
-    const result = await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    const result = await wrapped.simulate(testTransaction, context)
     expect(result.wouldRevert).toBe(true)
     expect(recordFailure).not.toHaveBeenCalled()
   })
@@ -184,7 +157,7 @@ describe('wrapAdapterWithCircuitBreaker', () => {
     simulate.mockRejectedValue(new Error('RPC timeout'))
     const recordFailure = vi.spyOn(breaker, 'recordFailure')
     const wrapped = wrapAdapterWithCircuitBreaker(adapter, breaker, 'ethereum')
-    const result = await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    const result = await wrapped.simulate(testTransaction, context)
     expect(result.success).toBe(false)
     expect(result.coverageLevel).toBe('none')
     expect(recordFailure).toHaveBeenCalledOnce()
@@ -193,10 +166,22 @@ describe('wrapAdapterWithCircuitBreaker', () => {
   it('opens the breaker after repeated adapter throws', async () => {
     simulate.mockRejectedValue(new Error('RPC down'))
     const wrapped = wrapAdapterWithCircuitBreaker(adapter, breaker, 'ethereum')
-    await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
-    await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    await wrapped.simulate(testTransaction, context)
+    await wrapped.simulate(testTransaction, context)
     expect(breaker.isOpen()).toBe(true)
-    await wrapped.simulate(testAction, 'ethereum', 'http://rpc')
+    await wrapped.simulate(testTransaction, context)
     expect(simulate).toHaveBeenCalledTimes(2)
+  })
+
+  it('guards prepare too, and counts only endpoint failures', async () => {
+    const prepare = vi.fn<ChainAdapter['prepare']>()
+    const wrapped = wrapAdapterWithCircuitBreaker(makeAdapter({ prepare }), breaker, 'ethereum')
+    prepare.mockResolvedValue({ ok: false, failure: { kind: 'reverted', message: 'no' } })
+    for (let i = 0; i < 3; i++) await wrapped.prepare(makeTransfer(), context)
+    expect(breaker.isOpen()).toBe(false)
+    prepare.mockResolvedValue({ ok: false, failure: { kind: 'rpc_error', message: 'offline' } })
+    for (let i = 0; i < 3; i++) await wrapped.prepare(makeTransfer(), context)
+    expect(breaker.isOpen()).toBe(true)
+    expect(prepare).toHaveBeenCalledTimes(5)
   })
 })

@@ -1,78 +1,43 @@
 import { describe, it, expect } from 'vitest'
 import type { Policy } from '../types/policy.js'
-import type { SwapAction, TransferAction, ContractCallAction, BoundAction } from '../types/action.js'
+import type { Action, SwapAction, BoundAction } from '../types/action.js'
 import type { SimulationResult } from '../types/simulation.js'
 import {
+  eth, FRIEND, makeCall, makePolicy, makeSimulation, makeSwap, makeTransfer, STRANGER, USDC, usdc,
+} from '../testing/fixtures.js'
+import {
+  checkAction,
+  checkCalldata,
   checkChain,
   checkContract,
+  checkRecipient,
   checkSpend,
   checkSlippage,
   checkSimulationRequired,
   checkGasBuffer,
+  checkTokens,
 } from './checks.js'
-import { evaluate } from './evaluate.js'
+import { evaluate, evaluateDeclared } from './evaluate.js'
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
-const basePolicy: Policy = {
-  chains: ['ethereum', 'solana'],
-  maxSpendPerTx: { token: 'USDC', amount: 500n, decimals: 6 },
-  allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
+const basePolicy = makePolicy({ chains: ['ethereum', 'base'], requireSimulation: false })
+const baseSwap = makeSwap()
+const baseTransfer = makeTransfer()
+const baseContractCall = makeCall()
+const passingSim = makeSimulation(baseSwap, { gasBufferApplied: 1.3 })
 
-const baseSwap: SwapAction = {
-  kind: 'swap',
-  chain: 'ethereum',
-  from: { token: 'USDC', amount: 100n, decimals: 6 },
-  to: 'ETH',
-  via: '0xUNISWAP',
-  maxSlippage: 50,
-}
-
-const baseTransfer: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount: 100n, decimals: 6 },
-  to: '0xRECIPIENT',
-}
-
-const baseContractCall: ContractCallAction = {
-  kind: 'contract_call',
-  chain: 'ethereum',
-  contract: '0xUNISWAP',
-  method: 'deposit',
-  args: [],
-}
-
-const passingSim: SimulationResult = {
-  success: true,
-  wouldRevert: false,
-  chain: 'ethereum',
-  simulatedAtBlock: 1000,
-  gasEstimate: 100000n,
-  gasBufferApplied: 1.3,
-  coverageLevel: 'basic',
-  caveats: ['state_may_diverge'],
-  provider: 'eth_call',
-}
-
-function bound(
-  action: SwapAction | TransferAction | ContractCallAction,
-  policy: Policy = basePolicy,
-): BoundAction {
-  return { action, policy }
-}
+const bound = (action: Action, policy: Policy = basePolicy): BoundAction => ({ action, policy })
 
 const ALL_CHECK_NAMES = [
+  'checkAction',
   'checkChain',
+  'checkTokens',
   'checkContract',
+  'checkRecipient',
   'checkSpend',
   'checkSlippage',
+  'checkCalldata',
   'checkSimulationRequired',
   'checkGasBuffer',
 ]
@@ -103,15 +68,15 @@ describe('checkContract', () => {
   })
 
   it('fails with contract_not_allowed when address is not in allowedContracts', () => {
-    const action: SwapAction = { ...baseSwap, via: '0xUNKNOWN' }
+    const action: SwapAction = { ...baseSwap, via: STRANGER }
     const result = checkContract(bound(action))
     expect(result.passed).toBe(false)
     expect(result.reason).toBe('contract_not_allowed')
   })
 
   it('fails with contract_not_allowed when address is in allowedContracts but for wrong chain', () => {
-    // 0xUNISWAP is registered for ethereum only; using it on solana should fail
-    const action: SwapAction = { ...baseSwap, chain: 'solana' }
+    // The router is registered for ethereum only; using it on base should fail
+    const action: SwapAction = { ...baseSwap, chain: 'base' }
     const result = checkContract(bound(action))
     expect(result.passed).toBe(false)
     expect(result.reason).toBe('contract_not_allowed')
@@ -162,6 +127,84 @@ describe('checkSpend', () => {
     }
     const result = checkSpend(bound(action))
     expect(result.passed).toBe(true)
+  })
+})
+
+describe('checkSpend with several tokens', () => {
+  it('refuses a token without a limit', () => {
+    expect(checkSpend(bound(makeTransfer(eth(1n)))).reason).toBe('no_spend_limit')
+  })
+
+  it('counts what a contract call declares, and both amounts when a token appears twice', () => {
+    expect(checkSpend(bound(makeCall({ spend: [usdc(501n)] }))).reason).toBe('spend_exceeds_cap')
+    expect(checkSpend(bound(makeCall({ spend: [usdc(300n), usdc(300n)] }))).reason).toBe('spend_exceeds_cap')
+    expect(checkSpend(bound(makeCall({ value: eth(1n) }))).reason).toBe('no_spend_limit')
+  })
+
+  it.each([
+    ['approve(address,uint256)', [FRIEND, 501n]],
+    ['approve(address,uint256)', [FRIEND, '501']],
+    ['transfer(address,uint256)', [FRIEND, 501n]],
+    ['transferFrom(address,address,uint256)', [STRANGER, FRIEND, 501n]],
+  ])('reads the amount from %s', (method, args) => {
+    expect(checkSpend(bound(makeCall({ contract: USDC, method, args }))).reason).toBe('spend_exceeds_cap')
+  })
+})
+
+// ── checkAction, checkTokens, checkRecipient, checkCalldata ──────────────────
+
+describe('checkAction', () => {
+  it.each<[string, Action, string]>([
+    ['an unknown kind', { ...baseTransfer, kind: 'bridge' } as unknown as Action, 'invalid_action'],
+    ['a recipient that is not an address', makeTransfer(undefined, { to: '0xRECIPIENT' }), 'invalid_address'],
+    ['an amount of 0', makeTransfer(usdc(0n)), 'invalid_amount'],
+    ['a negative amount', makeTransfer(usdc(-1n)), 'invalid_amount'],
+    ['an amount that is not a bigint', makeTransfer({ ...usdc(1n), amount: 1 as unknown as bigint }), 'invalid_amount'],
+    ['args that are not a list', makeCall({ args: 'x' as unknown as unknown[] }), 'invalid_action'],
+  ])('refuses %s', (_name, action, reason) => {
+    expect(checkAction(bound(action)).reason).toBe(reason)
+    expect(evaluateDeclared(bound(action)).passed).toBe(false)
+  })
+})
+
+describe('checkTokens', () => {
+  it.each<[string, Action, string]>([
+    ['a token that is not listed', makeTransfer({ token: 'SHIB', amount: 1n, decimals: 18 }), 'token_not_listed'],
+    ['decimals that differ from the policy', makeTransfer({ token: 'USDC', amount: 1n, decimals: 18 }), 'token_decimals_mismatch'],
+    ['a swap to a token that is not listed', makeSwap(undefined, { to: 'SHIB' }), 'token_not_listed'],
+    ['a token as native value', makeCall({ value: usdc(1n) }), 'token_not_listed'],
+    ['a token call on a contract that is not a listed token', makeCall({ method: 'approve(address,uint256)', args: [FRIEND, 1n] }), 'token_not_listed'],
+  ])('refuses %s', (_name, action, reason) => {
+    expect(checkTokens(bound(action)).reason).toBe(reason)
+  })
+})
+
+describe('checkRecipient', () => {
+  it('compares addresses without looking at upper and lower case', () => {
+    expect(checkRecipient(bound(makeTransfer(undefined, { to: FRIEND.toLowerCase() }))).passed).toBe(true)
+  })
+
+  it('refuses a stranger, and everyone when no recipients are listed', () => {
+    const { allowedRecipients: _, ...closed } = basePolicy
+    expect(checkRecipient(bound(makeTransfer(undefined, { to: STRANGER }))).reason).toBe('recipient_not_allowed')
+    expect(checkRecipient(bound(baseTransfer, closed)).reason).toBe('recipient_not_allowed')
+    expect(checkRecipient(bound(makeTransfer(undefined, { to: STRANGER }), { ...closed, allowedRecipients: 'any' })).passed).toBe(true)
+  })
+
+  it.each([
+    ['approve(address,uint256)', [STRANGER, 1n]],
+    ['transfer(address,uint256)', [STRANGER, 1n]],
+    ['transferFrom(address,address,uint256)', [FRIEND, STRANGER, 1n]],
+  ])('checks who receives in %s', (method, args) => {
+    expect(checkRecipient(bound(makeCall({ contract: USDC, method, args }))).reason).toBe('recipient_not_allowed')
+  })
+})
+
+describe('checkCalldata', () => {
+  it('refuses calldata on a transfer and a swap without calldata', () => {
+    const { calldata: _, ...bare } = baseSwap
+    expect(checkCalldata(bound(makeTransfer(undefined, { calldata: '0x1234' }))).reason).toBe('calldata_not_allowed')
+    expect(checkCalldata(bound(bare)).reason).toBe('calldata_missing')
   })
 })
 
@@ -251,10 +294,17 @@ describe('checkGasBuffer', () => {
 // ── evaluate ─────────────────────────────────────────────────────────────────
 
 describe('evaluate', () => {
-  it('returns passed: true when all checks pass', () => {
+  it('returns passed: true when all checks pass, and says that nothing was measured', () => {
     const result = evaluate(bound(baseSwap))
     expect(result.passed).toBe(true)
+    expect(result.stage).toBe('declared')
     expect(result.rejectionReason).toBeUndefined()
+  })
+
+  it('checks the measured effect when there is one', () => {
+    const result = evaluate(bound(baseSwap), passingSim)
+    expect(result).toMatchObject({ passed: true, stage: 'measured', spends: [usdc(100n)] })
+    expect(result.checksRun).toEqual([...ALL_CHECK_NAMES, 'checkTransaction', 'checkEffect'])
   })
 
   it('returns passed: false when chain check fails, with correct rejectionReason', () => {
@@ -265,7 +315,7 @@ describe('evaluate', () => {
   })
 
   it('returns passed: false when contract check fails', () => {
-    const action: SwapAction = { ...baseSwap, via: '0xUNKNOWN' }
+    const action: SwapAction = { ...baseSwap, via: STRANGER }
     const result = evaluate(bound(action))
     expect(result.passed).toBe(false)
     expect(result.rejectionReason).toBe('contract_not_allowed')

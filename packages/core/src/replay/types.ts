@@ -1,10 +1,4 @@
-// Replay and backtesting types.
-// The replay engine feeds historical audit log entries through a new policy
-// configuration to answer: "What would have happened if this policy had been
-// active when these transactions were submitted?"
-//
-// The audit log already has action payloads, evaluations, and timestamps.
-// Replay re-evaluates each entry under the new policy and classifies the change.
+// Replay checks the entries of an audit log against another policy.
 
 import type { Action } from '../types/action.js'
 import type { ChainId, Policy } from '../types/policy.js'
@@ -50,12 +44,11 @@ export type ReplayOptions = {
   actionKind?: Action['kind']
   chain?: ChainId
   onlyChanged?: boolean    // only include entries where outcome changed
-  includeSimulation?: boolean  // pass original simulation to replay evaluator
+  // Default true: use the recorded simulation, so that the measured effect is checked too.
+  includeSimulation?: boolean
 }
 
-// Minimal interface the replay engine needs from an audit log.
-// @txfence/audit's AuditLog satisfies this structurally.
-// Defined here to avoid circular dependency between core and audit.
+// The part of AuditLog in @txfence/audit that replay needs. That package depends on this one.
 export type ReplayableAuditLog = {
   query: (filter?: {
     from?: number
@@ -66,7 +59,7 @@ export type ReplayableAuditLog = {
     id: string
     timestamp: number
     action: Action
-    evaluation: { passed: boolean; checksRun: string[]; rejectionReason?: string }
+    evaluation: PolicyEvaluation
     simulation?: SimulationResult
     outcome: { status: string; [key: string]: unknown }
   }>>

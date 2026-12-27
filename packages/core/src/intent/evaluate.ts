@@ -1,202 +1,86 @@
 import type {
   Intent,
-  IntentPolicy,
   IntentEvaluationResult,
-  IntentPolicyEvaluationResult,
-  StepEvaluationResult,
   IntentRejectionReason,
+  StepEvaluationResult,
 } from './types.js'
-import type { Policy } from '../types/policy.js'
-import type { SimulationResult } from '../types/simulation.js'
-import type { BoundAction } from '../types/action.js'
+import type { Policy, TokenAmount } from '../types/policy.js'
+import { evaluateDeclared } from '../engine/evaluate.js'
 import { validateIntentGraph, checkMaxSteps } from './graph.js'
-import { analyzeIntentPosition, isSingleTokenIntent } from './position.js'
-import { evaluate } from '../engine/evaluate.js'
+import { analyzeIntentPosition, getActionPositionChanges } from './position.js'
 
-export function evaluateIntent(
-  intent: Intent,
-  txPolicy: Policy,
-  simulationResults?: Record<string, SimulationResult>,
-): IntentEvaluationResult {
-  const checksRun: string[] = []
-
-  // Step 1: Validate the graph structure
-  const graphResult = validateIntentGraph(intent)
-  if (!graphResult.valid) {
+// Checks an intent before any step runs. Only what the steps declare can be checked
+// here. Each step is simulated and checked in full right before it is sent.
+export function evaluateIntent(intent: Intent, policy: Policy): IntentEvaluationResult {
+  const graph = validateIntentGraph(intent)
+  if (!graph.valid) {
     return {
       passed: false,
       intentId: intent.id,
       stepEvaluations: [],
       executionPlan: [],
-      rejectionReason: graphResult.reason,
+      rejectionReason: graph.reason,
     }
   }
 
-  const { executionPlan } = graphResult
-
-  // Step 2: Check maxSteps
-  checksRun.push('checkMaxSteps')
-  if (!checkMaxSteps(intent)) {
-    return {
-      passed: false,
-      intentId: intent.id,
-      stepEvaluations: [],
-      executionPlan,
-      rejectionReason: 'too_many_steps',
-      intentPolicyEvaluation: {
-        passed: false,
-        rejectionReason: 'too_many_steps',
-        positionAnalysis: analyzeIntentPosition(intent.steps, executionPlan),
-        checksRun,
-      },
-    }
-  }
-
-  // Step 3: Check allowedChains
-  if (intent.intentPolicy?.allowedChains !== undefined) {
-    checksRun.push('checkAllowedChains')
-    for (const step of intent.steps) {
-      if (!intent.intentPolicy.allowedChains.includes(step.action.chain)) {
-        return {
-          passed: false,
-          intentId: intent.id,
-          stepEvaluations: [],
-          executionPlan,
-          rejectionReason: 'chain_not_allowed',
-          intentPolicyEvaluation: {
-            passed: false,
-            rejectionReason: 'chain_not_allowed',
-            positionAnalysis: analyzeIntentPosition(intent.steps, executionPlan),
-            checksRun,
-          },
-        }
-      }
-    }
-  }
-
-  // Step 4: Evaluate each step against the per-tx policy
+  const { executionPlan } = graph
+  const limits = intent.intentPolicy
+  const checksRun: string[] = []
   const stepEvaluations: StepEvaluationResult[] = []
-  let anyStepFailed = false
+  const positionAnalysis = analyzeIntentPosition(intent.steps, executionPlan, policy)
 
-  for (const step of intent.steps) {
-    const boundAction: BoundAction = { action: step.action, policy: txPolicy }
-    const sim = simulationResults?.[step.id]
-    const evaluation = evaluate(boundAction, sim)
-    stepEvaluations.push({
-      stepId: step.id,
-      evaluation,
-      skipped: false,
-    })
-    if (!evaluation.passed && step.optional !== true) {
-      anyStepFailed = true
+  const finish = (rejectionReason?: IntentRejectionReason): IntentEvaluationResult => {
+    const outcome = {
+      passed: rejectionReason === undefined,
+      ...(rejectionReason !== undefined ? { rejectionReason } : {}),
     }
-  }
-
-  if (anyStepFailed) {
     return {
-      passed: false,
+      ...outcome,
       intentId: intent.id,
       stepEvaluations,
       executionPlan,
-      rejectionReason: 'step_policy_rejected',
-      intentPolicyEvaluation: {
-        passed: false,
-        rejectionReason: 'step_policy_rejected',
-        positionAnalysis: analyzeIntentPosition(intent.steps, executionPlan),
-        checksRun: [...checksRun, 'checkStepPolicies'],
-      },
+      ...(limits !== undefined || rejectionReason !== undefined
+        ? { intentPolicyEvaluation: { ...outcome, positionAnalysis, checksRun } }
+        : {}),
     }
+  }
+
+  checksRun.push('checkMaxSteps')
+  if (!checkMaxSteps(intent)) return finish('too_many_steps')
+
+  if (limits?.allowedChains !== undefined) {
+    checksRun.push('checkAllowedChains')
+    const { allowedChains } = limits
+    if (intent.steps.some(s => !allowedChains.includes(s.action.chain))) return finish('chain_not_allowed')
   }
 
   checksRun.push('checkStepPolicies')
-
-  // Step 5: Position analysis and intent-level policy checks
-  const positionAnalysis = analyzeIntentPosition(intent.steps, executionPlan)
-  const intentPolicy = intent.intentPolicy
-
-  if (intentPolicy === undefined) {
-    return {
-      passed: true,
-      intentId: intent.id,
-      stepEvaluations,
-      executionPlan,
-    }
+  for (const step of intent.steps) {
+    stepEvaluations.push({
+      stepId: step.id,
+      evaluation: evaluateDeclared({ action: step.action, policy }),
+      skipped: false,
+    })
   }
+  const required = new Set(intent.steps.filter(s => s.optional !== true).map(s => s.id))
+  if (stepEvaluations.some(s => !s.evaluation.passed && required.has(s.stepId))) return finish('step_policy_rejected')
 
-  // Check maxTotalGrossSpend (single-token only)
-  if (intentPolicy.maxTotalGrossSpend !== undefined) {
-    checksRun.push('checkMaxTotalGrossSpend')
-    if (positionAnalysis.isSingleToken) {
-      if (positionAnalysis.totalGrossOutflow > intentPolicy.maxTotalGrossSpend.amount) {
-        return buildIntentPolicyRejection(
-          intent.id, stepEvaluations, executionPlan,
-          'total_gross_spend_exceeded', positionAnalysis, checksRun,
-        )
-      }
-    }
-  }
+  if (limits === undefined) return finish()
 
-  // Check maxNetSpend (single-token only)
-  if (intentPolicy.maxNetSpend !== undefined) {
-    checksRun.push('checkMaxNetSpend')
-    if (positionAnalysis.isSingleToken && positionAnalysis.dominantToken !== undefined) {
-      const netChange = positionAnalysis.netChange.find(
-        c => c.token === positionAnalysis.dominantToken,
-      )
-      const netOutflow = netChange !== undefined ? -netChange.amount : 0n
-      if (netOutflow > intentPolicy.maxNetSpend.amount) {
-        return buildIntentPolicyRejection(
-          intent.id, stepEvaluations, executionPlan,
-          'net_spend_exceeded', positionAnalysis, checksRun,
-        )
-      }
-    }
+  const spentTokens = new Set(
+    intent.steps.flatMap(s => getActionPositionChanges(s.action, policy)).filter(c => c.amount < 0n).map(c => c.token),
+  )
+  const net = positionAnalysis.netChange.reduce((sum, c) => sum - c.amount, 0n)
+  const amounts: Array<[string, TokenAmount | undefined, bigint, IntentRejectionReason]> = [
+    ['checkMaxTotalGrossSpend', limits.maxTotalGrossSpend, positionAnalysis.totalGrossOutflow, 'total_gross_spend_exceeded'],
+    ['checkMaxNetSpend', limits.maxNetSpend, net, 'net_spend_exceeded'],
+    ['checkMaxIntermediateExposure', limits.maxIntermediateExposure, positionAnalysis.maxIntermediateExposure, 'intermediate_exposure_exceeded'],
+  ]
+  for (const [check, limit, amount, reason] of amounts) {
+    if (limit === undefined) continue
+    checksRun.push(check)
+    if ([...spentTokens].some(token => token !== limit.token)) return finish('multiple_tokens_not_comparable')
+    if (amount > limit.amount) return finish(reason)
   }
-
-  // Check maxIntermediateExposure
-  if (intentPolicy.maxIntermediateExposure !== undefined) {
-    checksRun.push('checkMaxIntermediateExposure')
-    if (positionAnalysis.maxIntermediateExposure > intentPolicy.maxIntermediateExposure.amount) {
-      return buildIntentPolicyRejection(
-        intent.id, stepEvaluations, executionPlan,
-        'intermediate_exposure_exceeded', positionAnalysis, checksRun,
-      )
-    }
-  }
-
-  // All checks passed
-  return {
-    passed: true,
-    intentId: intent.id,
-    stepEvaluations,
-    executionPlan,
-    intentPolicyEvaluation: {
-      passed: true,
-      positionAnalysis,
-      checksRun,
-    },
-  }
-}
-
-function buildIntentPolicyRejection(
-  intentId: string,
-  stepEvaluations: StepEvaluationResult[],
-  executionPlan: string[],
-  reason: IntentRejectionReason,
-  positionAnalysis: ReturnType<typeof analyzeIntentPosition>,
-  checksRun: string[],
-): IntentEvaluationResult {
-  return {
-    passed: false,
-    intentId,
-    stepEvaluations,
-    executionPlan,
-    rejectionReason: reason,
-    intentPolicyEvaluation: {
-      passed: false,
-      rejectionReason: reason,
-      positionAnalysis,
-      checksRun,
-    },
-  }
+  return finish()
 }

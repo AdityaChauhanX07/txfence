@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "Formal policy verification for txfence. Bounded model checking with counterexample generation and adversarial stress testing across six attack vectors.",
   "type": "module",
-  "private": false,
+  "private": true,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,11 +25,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@txfence/core": "0.1.2"
+    "@txfence/core": "workspace:*"
   },
   "devDependencies": {
-    "vitest": "^4.1.5",
-    "tsup": "^8.0.0",
-    "@types/node": "^20.0.0"
+    "@types/node": "^20.19.43",
+    "tsup": "^8.5.1",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

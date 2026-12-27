@@ -1,5 +1,15 @@
 # @txfence/mcp
 
+## 0.2.0
+
+- The server starts when it is installed from npm
+- Tools accept no policy and no endpoint from the caller
+- Contract calls send their method and arguments
+- Unknown fields in the config and in tool calls are refused
+- `txfence_simulate_intent_fork` is removed
+
+[How to move from 0.1](https://github.com/AdityaChauhanX07/txfence/blob/main/MIGRATION.md)
+
 ## 0.1.2
 
 ### Patch Changes

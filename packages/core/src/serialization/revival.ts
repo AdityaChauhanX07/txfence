@@ -1,86 +1,70 @@
 import type { SuccessReceipt } from '../types/receipt.js'
 
-export function reviveTokenAmount(obj: Record<string, unknown>): void {
-  if (typeof obj['amount'] === 'string') {
-    obj['amount'] = BigInt(obj['amount'])
+// Turns amounts that were written to JSON as strings back into bigint values. The
+// functions change the object they are given.
+
+type Json = Record<string, unknown>
+
+const isObject = (value: unknown): value is Json =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+function reviveFields(value: unknown, ...fields: string[]): void {
+  if (!isObject(value)) return
+  for (const field of fields) {
+    const raw = value[field]
+    if (typeof raw === 'string' && /^-?\d+$/.test(raw)) value[field] = BigInt(raw)
   }
 }
 
-export function revivePolicy(obj: Record<string, unknown>): void {
-  reviveTokenAmount(obj['maxSpendPerTx'] as Record<string, unknown>)
-  reviveTokenAmount(obj['humanApprovalThreshold'] as Record<string, unknown>)
+const each = (value: unknown, revive: (item: Json) => void): void => {
+  if (Array.isArray(value)) value.filter(isObject).forEach(revive)
+}
 
-  if (Array.isArray(obj['capLocks'])) {
-    for (const lock of obj['capLocks'] as unknown[]) {
-      const l = lock as Record<string, unknown>
-      if (l['absoluteCap'] !== undefined) {
-        const ac = l['absoluteCap'] as Record<string, unknown>
-        if (typeof ac['maxAmount'] === 'string') {
-          ac['maxAmount'] = BigInt(ac['maxAmount'])
-        }
-      }
-      if (l['rollingWindow'] !== undefined) {
-        const rw = l['rollingWindow'] as Record<string, unknown>
-        if (typeof rw['maxAmount'] === 'string') {
-          rw['maxAmount'] = BigInt(rw['maxAmount'])
-        }
-      }
-    }
+export function reviveTokenAmount(obj: Json): void {
+  reviveFields(obj, 'amount')
+}
+
+export function revivePolicy(obj: Json): void {
+  for (const field of ['maxSpendPerTx', 'humanApprovalThreshold']) {
+    const value = obj[field]
+    // Audit logs written by 0.1 have one amount here instead of a list.
+    if (isObject(value)) reviveTokenAmount(value)
+    each(value, reviveTokenAmount)
+  }
+  each(obj['capLocks'], cap => {
+    reviveFields(cap['absoluteCap'], 'maxAmount')
+    reviveFields(cap['rollingWindow'], 'maxAmount')
+  })
+  each(obj['temporalRules'], rule => reviveFields(rule['predicate'], 'maxAmount'))
+}
+
+export function reviveAction(obj: Json): void {
+  for (const field of ['token', 'from', 'value']) reviveFields(obj[field], 'amount')
+  each(obj['spend'], reviveTokenAmount)
+}
+
+export function reviveEvaluation(obj: Json): void {
+  each(obj['spends'], reviveTokenAmount)
+}
+
+export function reviveSimulationResult(obj: Json): void {
+  reviveFields(obj, 'gasEstimate')
+  const { transaction, effects } = obj
+  if (isObject(transaction)) {
+    reviveFields(transaction, 'value', 'gas', 'gasEstimate', 'maxFeePerGas', 'maxPriorityFeePerGas')
+    reviveFields(transaction['decoded'], 'amount')
+  }
+  if (isObject(effects)) {
+    each(effects['balanceChanges'], change => reviveFields(change, 'change', 'reported'))
+    each(effects['allowances'], reviveTokenAmount)
   }
 }
 
-export function reviveAction(obj: Record<string, unknown>): void {
-  switch (obj['kind']) {
-    case 'transfer': {
-      const token = obj['token'] as Record<string, unknown>
-      if (typeof token['amount'] === 'string') {
-        token['amount'] = BigInt(token['amount'])
-      }
-      break
-    }
-    case 'swap': {
-      const from = obj['from'] as Record<string, unknown>
-      if (typeof from['amount'] === 'string') {
-        from['amount'] = BigInt(from['amount'])
-      }
-      if (obj['value'] !== undefined) {
-        const value = obj['value'] as Record<string, unknown>
-        if (typeof value['amount'] === 'string') {
-          value['amount'] = BigInt(value['amount'])
-        }
-      }
-      break
-    }
-    case 'contract_call': {
-      if (obj['value'] !== undefined) {
-        const value = obj['value'] as Record<string, unknown>
-        if (typeof value['amount'] === 'string') {
-          value['amount'] = BigInt(value['amount'])
-        }
-      }
-      break
-    }
-  }
-}
-
-export function reviveSimulationResult(obj: Record<string, unknown>): void {
-  if (typeof obj['gasEstimate'] === 'string') {
-    obj['gasEstimate'] = BigInt(obj['gasEstimate'])
-  }
-}
-
-export function reviveSuccessReceipt(obj: Record<string, unknown>): SuccessReceipt {
-  if (typeof obj['gasUsed'] === 'string') {
-    obj['gasUsed'] = BigInt(obj['gasUsed'])
-  }
-  if (obj['action'] !== undefined) {
-    reviveAction(obj['action'] as Record<string, unknown>)
-  }
-  if (obj['simulation'] !== undefined) {
-    reviveSimulationResult(obj['simulation'] as Record<string, unknown>)
-  }
-  if (obj['policySnapshot'] !== undefined) {
-    revivePolicy(obj['policySnapshot'] as Record<string, unknown>)
-  }
+export function reviveSuccessReceipt(obj: Json): SuccessReceipt {
+  reviveFields(obj, 'gasUsed')
+  if (isObject(obj['action'])) reviveAction(obj['action'])
+  if (isObject(obj['policyEvaluation'])) reviveEvaluation(obj['policyEvaluation'])
+  if (isObject(obj['simulation'])) reviveSimulationResult(obj['simulation'])
+  if (isObject(obj['policySnapshot'])) revivePolicy(obj['policySnapshot'])
   return obj as unknown as SuccessReceipt
 }

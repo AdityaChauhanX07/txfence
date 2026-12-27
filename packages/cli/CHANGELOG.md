@@ -1,5 +1,15 @@
 # @txfence/cli
 
+## 0.2.0
+
+- The command starts when it is installed from npm
+- `init` creates a config that works
+- Amounts are written as people say them
+- `intent submit` is a dry run without `--execute`
+- `verify`, `stress-test` and `provenance` are removed
+
+[How to move from 0.1](https://github.com/AdityaChauhanX07/txfence/blob/main/MIGRATION.md)
+
 ## 0.1.2
 
 ### Patch Changes

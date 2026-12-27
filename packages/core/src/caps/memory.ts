@@ -1,4 +1,9 @@
+import { capToken } from './provider.js'
 import type { CapLockProvider, CapLockResult, CapConfig, CapWarningEvent, CapInspection, AbsoluteCapInspection, RollingWindowInspection } from './provider.js'
+
+// Used share of a cap in tenths of a percent. A cap of 0 is always fully used.
+const usedPermille = (used: bigint, max: bigint): number =>
+  max === 0n ? 1000 : Number(used * 1000n / max)
 
 type WindowBucket = {
   windowStart: number
@@ -17,6 +22,15 @@ export type MemoryCapLockProviderOptions = {
   onCapWarning?: (event: CapWarningEvent) => void
 }
 
+// Removes a reservation and returns its amount, or undefined if it is already gone.
+function takePending(capState: CapState, lockId: string): bigint | undefined {
+  const amount = capState.pendingLocks.get(lockId)
+  if (amount === undefined) return undefined
+  capState.pendingLocks.delete(lockId)
+  capState.pendingTotal -= amount
+  return amount
+}
+
 function checkWarning(
   capId: string,
   config: CapConfig,
@@ -28,19 +42,21 @@ function checkWarning(
 ): void {
   if (onWarning === undefined) return
   if (config.warningThresholdPct === undefined) return
-  const pctUsed = Number(currentAmount * 100n / capAmount)
+  const pctUsed = usedPermille(currentAmount, capAmount) / 10
   if (pctUsed >= config.warningThresholdPct) {
     onWarning({
       capId,
       type,
       currentAmount,
       capAmount,
-      pctUsed: Math.round(pctUsed * 10) / 10,
+      pctUsed,
       token,
     })
   }
 }
 
+// Counts spending in the memory of this process. Every agent that must share the
+// caps has to be given the same provider. A restart forgets what was spent.
 export function createMemoryCapLockProvider(
   configs: CapConfig[],
   options?: MemoryCapLockProviderOptions,
@@ -58,11 +74,15 @@ export function createMemoryCapLockProvider(
   }
 
   return {
+    scope: 'process',
+    caps: configs,
+
     async acquire(capId: string, amount: bigint, token: string): Promise<CapLockResult> {
       const capState = state.get(capId)
       if (capState === undefined) throw new Error('unknown capId: ' + capId)
 
       const { config } = capState
+      if (token !== capToken(config)) return { granted: false, reason: 'token_mismatch' }
       const lockId = crypto.randomUUID()
 
       if (config.absoluteCap !== undefined) {
@@ -92,22 +112,20 @@ export function createMemoryCapLockProvider(
       return { granted: true, lockId }
     },
 
-    async release(capId: string, lockId: string, amount: bigint): Promise<void> {
+    async release(capId: string, lockId: string): Promise<void> {
       const capState = state.get(capId)
       if (capState === undefined) throw new Error('unknown capId: ' + capId)
-
-      capState.pendingTotal = capState.pendingTotal >= amount ? capState.pendingTotal - amount : 0n
-      capState.pendingLocks.delete(lockId)
+      takePending(capState, lockId)
     },
 
-    async commit(capId: string, lockId: string, amount: bigint): Promise<void> {
+    async commit(capId: string, lockId: string): Promise<void> {
       const capState = state.get(capId)
       if (capState === undefined) throw new Error('unknown capId: ' + capId)
 
-      capState.pendingTotal = capState.pendingTotal >= amount ? capState.pendingTotal - amount : 0n
+      const amount = takePending(capState, lockId)
+      if (amount === undefined) return
       capState.absoluteTotal += amount
       capState.windowBuckets.push({ windowStart: Date.now(), amount })
-      capState.pendingLocks.delete(lockId)
 
       if (capState.config.absoluteCap !== undefined) {
         checkWarning(capId, capState.config, capState.absoluteTotal, capState.config.absoluteCap.maxAmount, capState.config.absoluteCap.token, 'absolute', options?.onCapWarning)
@@ -133,7 +151,7 @@ export function createMemoryCapLockProvider(
           totalCommitted,
           totalPending,
           remaining: used >= maxAmount ? 0n : maxAmount - used,
-          pctUsed: Math.round(Number(used * 1000n / maxAmount)) / 10,
+          pctUsed: usedPermille(used, maxAmount) / 10,
         }
       }
 
@@ -166,7 +184,7 @@ export function createMemoryCapLockProvider(
           totalInWindow,
           totalPending,
           remaining: used >= maxAmount ? 0n : maxAmount - used,
-          pctUsed: Math.round(Number(used * 1000n / maxAmount)) / 10,
+          pctUsed: usedPermille(used, maxAmount) / 10,
           resetsAt,
         }
       }

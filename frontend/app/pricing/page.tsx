@@ -5,14 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 const openSourceFeatures = [
-  "EVM, Solana, and Cosmos adapters",
-  "Cap locking — two-phase, atomic, multi-agent safe",
-  "Formal verification + adversarial stress testing",
-  "Cryptographic provenance — hash-chained + Merkle proofs",
-  "Temporal rules — sliding-window behavioral detection",
-  "Intent execution (DAG) with partial-failure handling",
-  "MCP server + 7 React hooks + CLI",
-  "MIT licensed, self-hosted, 600+ tests, zero type errors",
+  "Ethereum, Arbitrum, Optimism and Base, and two test networks",
+  "Limits per token, recipients and contracts",
+  "Every transaction simulated and measured",
+  "Signed approvals by a person",
+  "Caps and rules within one process",
+  "Audit log, MCP server and command line",
+  "MIT licensed, runs on your own machines",
 ];
 
 const enterpriseFeatures = [
@@ -52,10 +51,10 @@ export default function PricingPage() {
               marginBottom: "0.75rem",
               lineHeight: 1.3,
             }}>
-              Open source. Production ready.
+              Open source. Free.
             </h1>
             <p style={{ fontSize: 14, color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
-              txfence is MIT licensed. Self-host on your own infrastructure with zero vendor lock-in.
+              txfence is MIT licensed. It is a beta and has not been audited: use a wallet that holds only what you can afford to lose.
             </p>
           </div>
 
@@ -83,7 +82,7 @@ export default function PricingPage() {
                 </div>
 
                 <p style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5, marginBottom: "1.25rem" }}>
-                  Everything you need to build policy-gated agents.
+                  Everything there is today.
                 </p>
 
                 <div style={{ marginBottom: "1.5rem" }}>
@@ -112,7 +111,7 @@ export default function PricingPage() {
                     <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, fontWeight: 500, color: "var(--color-text-primary)" }}>
                       enterprise
                     </span>
-                    <Badge variant="default">Coming Soon</Badge>
+                    <Badge variant="default">Planned</Badge>
                   </div>
                   <span style={{ fontFamily: "var(--font-mono)", fontSize: 13, fontWeight: 500, color: "var(--color-text-secondary)" }}>
                     contact us
@@ -120,7 +119,7 @@ export default function PricingPage() {
                 </div>
 
                 <p style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5, marginBottom: "1.25rem" }}>
-                  Managed infrastructure with SLAs for institutional teams.
+                  Ideas for later. None of this exists yet.
                 </p>
 
                 <div style={{ marginBottom: "1.5rem" }}>
@@ -141,7 +140,7 @@ export default function PricingPage() {
                   Contact Us
                 </Button>
                 <p style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--color-text-tertiary)", textAlign: "center", marginTop: "0.625rem" }}>
-                  Custom pricing · annual contracts
+                  Nothing to buy yet
                 </p>
               </div>
             </Card>

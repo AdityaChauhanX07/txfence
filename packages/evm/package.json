@@ -1,16 +1,17 @@
 {
   "name": "@txfence/evm",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "EVM chain adapter for txfence. Simulation via eth_call and Tenderly, fork simulation, MEV-protected broadcast, signing for Ethereum, Arbitrum, Optimism, and Base.",
+  "description": "Builds, simulates, signs and sends transactions for txfence on Ethereum, Arbitrum, Optimism, Base, Sepolia and Base Sepolia.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -21,15 +22,27 @@
     "build": "tsup",
     "prepublishOnly": "pnpm run build",
     "clean": "rm -rf dist",
-    "test": "vitest run --passWithNoTests",
-    "test:watch": "vitest"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "viem": "^2.48.8",
-    "@txfence/core": "0.1.2"
+    "@txfence/core": "workspace:*",
+    "viem": "^2.58.15"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "vitest": "^4.1.5"
+    "@types/node": "^22.20.8",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdityaChauhanX07/txfence.git",
+    "directory": "packages/evm"
   }
 }

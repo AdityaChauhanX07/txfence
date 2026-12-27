@@ -1,18 +1,17 @@
-import type { ChainId, TokenAmount } from './policy.js'
+import type { ChainId } from './policy.js'
+import type { PreparedTransaction } from './transaction.js'
 
 export type SimulationCoverageLevel =
-  | 'deep'      // Tenderly trace, implementation verified where applicable
-  | 'basic'     // eth_call only, standard coverage
-  | 'partial'   // eth_call with known gaps (kept for backward compat)
-  | 'none'      // simulation failed or was not run
+  | 'deep'      // measured, with an additional Tenderly trace
+  | 'measured'  // the exact transaction was simulated and its effect measured
+  | 'none'      // the simulation failed or could not be measured
 
 export type SimulationCaveat =
   | 'state_may_diverge'
-  | 'proxy_implementation_unverified'
-  | 'compute_budget_estimated'
-  | 'account_locking_not_guaranteed'
+  | 'tenderly_unavailable'
+  | 'tenderly_disagrees'
 
-export type SimulationProvider = 'eth_call' | 'tenderly'
+export type SimulationProvider = 'eth_simulateV1'
 
 export type TenderlyTrace = {
   callTrace: unknown
@@ -21,24 +20,62 @@ export type TenderlyTrace = {
   gasUsed: number
 }
 
-export type SimulateOptions = {
-  stateOverrides?: Record<string, {
-    balance?: bigint
-    nonce?: number
-  }>
+export type SimulationFailure = {
+  kind:
+    | 'reverted'         // the transaction would revert
+    | 'not_measurable'   // its effect cannot be determined
+    | 'rpc_error'        // the endpoint could not be reached or refused the request
+  message: string
+}
+
+// `token` is the contract address, or 'native'. A negative change left the wallet.
+export type BalanceChange = {
+  token: string
+  change: bigint
+  // What the token's own transfer events add up to for the wallet. When less is left
+  // than they say, tokens went somewhere nobody was told about.
+  reported: bigint
+}
+
+export type AllowanceGrant = {
+  token: string
+  spender: string
+  amount: bigint
+}
+
+// A transfer or approval event in which the wallet is the owner.
+export type OwnerEvent = {
+  contract: string
+  kind: 'transfer' | 'approval' | 'approval_for_all'
+  shape: 'fungible' | 'nft' | 'unreadable'
+  // Who receives the tokens. Always given for a transfer that is 'fungible'.
+  to?: string
+}
+
+export type MeasuredEffects = {
+  owner: string
+  balanceChanges: BalanceChange[]
+  allowances: AllowanceGrant[]
+  ownerEvents: OwnerEvent[]
 }
 
 export type SimulationResult = {
   success: boolean
   wouldRevert: boolean
   revertReason?: string
+  failure?: SimulationFailure
   chain: ChainId
   simulatedAtBlock: number
   gasEstimate: bigint
+  // The transaction's gas limit divided by the estimate.
   gasBufferApplied: number
-  expectedOutput?: TokenAmount
+  // The multiplier asked for more gas than one transaction may carry.
+  gasCapped?: boolean
   coverageLevel: SimulationCoverageLevel
   caveats: SimulationCaveat[]
   provider: SimulationProvider
+  // The exact transaction that was simulated.
+  transaction?: PreparedTransaction
+  effects?: MeasuredEffects
   trace?: TenderlyTrace
 }

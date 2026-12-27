@@ -11,7 +11,7 @@ type MinimalEntry = {
   id: string
   timestamp: number
   action: { kind: string; chain: string }
-  policySnapshot: { maxSpendPerTx: MinimalTokenAmount; humanApprovalThreshold: MinimalTokenAmount }
+  policySnapshot: { maxSpendPerTx: MinimalTokenAmount[]; humanApprovalThreshold: MinimalTokenAmount[] }
   evaluation: { passed: boolean; checksRun: string[] }
   outcome: MinimalOutcome
 }
@@ -34,8 +34,8 @@ function makeEntry(overrides: Partial<MinimalEntry> = {}): MinimalEntry {
     timestamp: 1000000,
     action: { kind: 'transfer', chain: 'ethereum' },
     policySnapshot: {
-      maxSpendPerTx: { token: 'ETH', amount: 1000000000000000000n, decimals: 18 },
-      humanApprovalThreshold: { token: 'ETH', amount: 10000000000000000000n, decimals: 18 },
+      maxSpendPerTx: [{ token: 'ETH', amount: 1000000000000000000n, decimals: 18 }],
+      humanApprovalThreshold: [{ token: 'ETH', amount: 10000000000000000000n, decimals: 18 }],
     },
     evaluation: { passed: true, checksRun: ['checkChain'] },
     outcome: { status: 'success' },

@@ -1,7 +1,6 @@
 import type { Action } from '../types/action.js'
 import type { ChainId, TokenAmount } from '../types/policy.js'
-import type { PolicyEvaluation, ExecutionFailureReason, SuccessReceipt } from '../types/receipt.js'
-import type { SimulationResult } from '../types/simulation.js'
+import type { ExecutionResult, PolicyEvaluation, SuccessReceipt } from '../types/receipt.js'
 
 // ── Intent graph types ───────────────────────────────────────────────────────
 
@@ -23,36 +22,29 @@ export type Intent = {
 // ── Intent-level policy types ────────────────────────────────────────────────
 
 export type IntentPolicy = {
-  // Single-token constraints only in v1.
-  // All amounts must be in the same token as the steps being evaluated.
-  // Multi-token comparison requires a price oracle (planned for v2).
+  // The three amounts below cover one token each. If the steps spend any other
+  // token the intent is rejected, because amounts of two tokens cannot be compared.
 
+  // Sum of everything the steps declare to spend.
   maxTotalGrossSpend?: TokenAmount
-  // Sum of all outflows across all steps.
-  // Only enforced when all steps use the same spend token.
 
+  // Spending minus income. Income is not known in advance and counts as 0.
   maxNetSpend?: TokenAmount
-  // Net position change (outflows minus inflows).
-  // Only enforced when all steps use the same token.
 
+  // Largest amount outstanding at any point while the steps run.
   maxIntermediateExposure?: TokenAmount
-  // Maximum value held at any single point during execution.
-  // e.g. after swapping USDC→ETH but before staking, the ETH exposure.
 
   maxSteps?: number
-  // Maximum number of steps in the intent.
 
+  // Default true: when a required step fails, the steps after it are not started.
+  // With false, steps that do not depend on the failed one still run.
   requireAllSteps?: boolean
-  // Default true. If false, partial completion is acceptable.
-  // If true, any required step failure aborts the intent.
 
+  // Steps that have not started after this time are abandoned.
   maxDurationMs?: number
-  // Maximum wall-clock time the intent is allowed to run.
-  // If exceeded, remaining steps are abandoned.
 
+  // Chains the steps may use, on top of what the policy allows.
   allowedChains?: ChainId[]
-  // Restrict which chains can appear in the intent.
-  // If not set, inherits from the per-transaction Policy.
 }
 
 // ── Position analysis types ──────────────────────────────────────────────────
@@ -85,6 +77,7 @@ export type IntentRejectionReason =
   | 'total_gross_spend_exceeded'
   | 'net_spend_exceeded'
   | 'intermediate_exposure_exceeded'
+  | 'multiple_tokens_not_comparable'
   | 'too_many_steps'
   | 'cyclic_dependency'
   | 'missing_dependency'
@@ -123,10 +116,14 @@ export type IntentExecutionStatus =
   | 'failed'
   | 'rejected'
   | 'timed_out'
+  // A step was sent, but whether it worked is not known. No further step was started.
+  | 'unknown'
 
 export type StepExecutionResult =
   | { status: 'success'; stepId: string; receipt: SuccessReceipt }
-  | { status: 'failed'; stepId: string; reason: ExecutionFailureReason }
+  // Not sent, or mined and reverted. `result` says which.
+  | { status: 'failed'; stepId: string; reason: string; result: ExecutionResult }
+  | { status: 'unknown'; stepId: string; txHash: string; reason: string; result: ExecutionResult }
   | { status: 'skipped'; stepId: string; reason: string }
   | { status: 'abandoned'; stepId: string; reason: 'timeout' }
 

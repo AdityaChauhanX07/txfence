@@ -1,106 +1,34 @@
 # @txfence/evm
 
-EVM chain adapter for [txfence](https://github.com/AdityaChauhanX07/txfence). Simulation (`eth_call` + Tenderly), fork simulation, signing, broadcast, and MEV-protected RPC routing for Ethereum, Arbitrum, Optimism, Base, and any EVM chain supported by viem.
+Builds, simulates, signs and sends transactions for [txfence](https://github.com/AdityaChauhanX07/txfence) on Ethereum, Arbitrum, Optimism, Base and their test networks Sepolia and Base Sepolia.
 
-## Installation
+> **Beta. Not audited.** txfence works on Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
 
 ```bash
-npm install @txfence/evm @txfence/core viem
+npm install @txfence/core @txfence/evm
 ```
 
-## Quick start
+```ts
+import { createEvmAdapter, createEvmMetadataVerifier, privateKeySigner } from '@txfence/evm'
 
-```typescript
-import { createAgent, type Policy } from '@txfence/core'
-import { simulateEvmAction, executeEvmAction, privateKeySigner } from '@txfence/evm'
+const rpcUrls = { ethereum: 'http://127.0.0.1:8545', base: 'http://127.0.0.1:8546' }
+const evm = createEvmAdapter()
 
-const signer = privateKeySigner(process.env.PRIVATE_KEY as `0x${string}`)
-
-const agent = createAgent(
-  { chains: ['ethereum'], policies: policy, signer },
-  { ethereum: { simulate: simulateEvmAction } },
-  { ethereum: 'https://ethereum.publicnode.com' },
-  (action, chainId, rpcUrl, evaluation, simulation) =>
-    executeEvmAction(action, chainId, rpcUrl, signer, evaluation, simulation),
-)
-```
-
-## Tenderly simulation
-
-Pass a `TenderlyConfig` and `simulateEvmAction` upgrades from `eth_call` to a full Tenderly simulation — state diffs, traces, balance changes:
-
-```typescript
-import { simulateEvmAction } from '@txfence/evm'
-
-const result = await simulateEvmAction(action, 'ethereum', rpcUrl, {
-  tenderly: {
-    accessKey:   process.env.TENDERLY_ACCESS_KEY!,
-    accountSlug: process.env.TENDERLY_ACCOUNT_SLUG!,
-    projectSlug: process.env.TENDERLY_PROJECT_SLUG!,
-  },
-})
-// result.coverageLevel: 'full' when Tenderly returns; 'partial' on eth_call fallback
-```
-
-## Fork simulation
-
-Simulate a multi-step intent against a forked chain state:
-
-```typescript
-import { simulateIntentOnFork } from '@txfence/evm'
-
-const result = await simulateIntentOnFork(
-  rebalanceIntent,
-  {
-    provider: 'tenderly',
-    tenderlyConfig: { accessKey, accountSlug, projectSlug },
-    fromAddress: agentAddress,
-  },
-  'ethereum',
-  rpcUrl,
-)
-// result.wouldAllSucceed, result.finalPosition, result.failingStepId
-// The fork is automatically deleted after simulation.
-```
-
-## MEV protection
-
-Route through Flashbots Protect or MEV Blocker:
-
-```typescript
-const policy: Policy = {
-  // ...
-  mevProtection: 'flashbots',  // 'flashbots' | 'mev-blocker' | 'none'
+const forTheAgent = {
+  rpcUrls,
+  adapters: { ethereum: evm, base: evm },
+  metadataVerifier: createEvmMetadataVerifier(rpcUrls),
+  signer: privateKeySigner(process.env['AGENT_PRIVATE_KEY'] as `0x${string}`),
 }
 ```
 
-`getMevProtectedRpcUrl()` and `broadcastWithMevProtection()` are exported for advanced cases.
+| Export | What it does |
+|---|---|
+| `createEvmAdapter(options?)` | The adapter for all supported chains. The endpoint has to support `eth_simulateV1`. Options: a Tenderly trace as extra information, and other addresses for private relays |
+| `privateKeySigner(key)` | A signer from a private key. Read the key from the environment |
+| `createEvmMetadataVerifier(rpcUrls)` | Checks the pinned code and owner of contracts |
+| `getTransactionReceipt(chain, rpcUrl, hash)` | Looks up a transaction |
 
-## Metadata verification
+`Signer` in `@txfence/core` is the type to implement if your key lives somewhere else. What it returns is compared with the checked transaction before anything is sent.
 
-Validate that a contract's on-chain bytecode matches an expected implementation hash:
-
-```typescript
-import { createEvmMetadataVerifier } from '@txfence/evm'
-
-const verifier = createEvmMetadataVerifier(rpcUrl)
-const ok = await verifier.verify('0xCONTRACT', 'ethereum', { implementationHash: '0x...' })
-```
-
-Catches proxy upgrades and unexpected implementations before signing.
-
-## Exports
-
-- `simulateEvmAction`, `simulateWithTenderly` — simulation
-- `executeEvmAction`, `buildEvmTransaction` — execution
-- `createFork`, `simulateOnFork`, `deleteFork`, `simulateIntentOnFork` — fork simulation
-- `privateKeySigner` — viem-backed `Signer`
-- `getMevProtectedRpcUrl`, `broadcastWithMevProtection` — MEV routing
-- `createEvmMetadataVerifier` — on-chain contract verification
-- `getViemChain` — chain id → viem `Chain` helper
-
-Full project README: https://github.com/AdityaChauhanX07/txfence
-
-## License
-
-MIT
+[Quick start](https://github.com/AdityaChauhanX07/txfence#quick-start) · [Guide](https://github.com/AdityaChauhanX07/txfence/blob/main/docs/guide.md) · [What it cannot protect against](https://github.com/AdityaChauhanX07/txfence/blob/main/docs/security-model.md#what-it-cannot-protect-against)

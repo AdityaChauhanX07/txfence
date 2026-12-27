@@ -1,80 +1,113 @@
-import type { Action, ChainId } from '@txfence/core'
-import { Command } from 'commander'
+import { CHAIN_IDS, tokenAmount } from '@txfence/core'
+import type { Action, ChainId, Policy, TokenAmount, TokenEntry } from '@txfence/core'
+import type { Command } from 'commander'
+
+export type ActionOptions = Partial<Record<
+  | 'kind' | 'chain' | 'to' | 'token' | 'amount' | 'fromToken' | 'fromAmount' | 'via' | 'slippage' | 'calldata'
+  | 'contract' | 'method' | 'args' | 'valueToken' | 'valueAmount' | 'spendToken' | 'spendAmount',
+  string
+>>
 
 export function addActionOptions(cmd: Command): Command {
   return cmd
-    .option('--kind <kind>', 'action kind: swap, transfer, contract_call (required)')
-    .option('--chain <chain>', 'target chain: ethereum, solana, etc. (required)')
-    .option('--to <address>', 'recipient address (for transfer) or output token (for swap)')
-    .option('--from-token <token>', 'input token symbol (for swap)')
-    .option('--from-amount <amt>', 'input amount as integer (for swap, in token base units)')
-    .option('--token <token>', 'token symbol (for transfer)')
-    .option('--amount <amt>', 'amount as integer in base units (for transfer)')
-    .option('--via <address>', 'router contract address (for swap)')
-    .option('--slippage <bps>', 'max slippage in basis points (for swap, default 50)', '50')
-    .option('--contract <address>', 'contract address (for contract_call)')
-    .option('--method <name>', 'method name (for contract_call)')
-    .option('--value-token <token>', 'value token (for contract_call)')
-    .option('--value-amount <amt>', 'value amount in base units (for contract_call)')
+    .option('--kind <kind>', 'transfer, swap or contract_call')
+    .option('--chain <chain>', CHAIN_IDS.join(', '))
+    .option('--to <value>', 'transfer: address of the recipient. swap: symbol of the token to receive')
+    .option('--token <symbol>', 'transfer: token to send, as listed in the policy')
+    .option('--amount <amount>', 'transfer: how much to send, for example 25 or 0.5')
+    .option('--from-token <symbol>', 'swap: token to give')
+    .option('--from-amount <amount>', 'swap: how much to give, for example 25 or 0.5')
+    .option('--via <address>', 'swap: address of the router')
+    .option('--slippage <bps>', 'swap: maximum slippage in basis points, 50 is 0.5%')
+    .option('--calldata <hex>', 'swap: the router call')
+    .option('--contract <address>', 'contract_call: address of the contract')
+    .option('--method <signature>', 'contract_call: full signature, for example "approve(address,uint256)"')
+    .option('--args <json>', 'contract_call: arguments as a JSON list, for example \'["0x...", "1000000"]\'')
+    .option('--value-token <symbol>', 'contract_call: coin to send with the call')
+    .option('--value-amount <amount>', 'contract_call: how much of it, for example 0.1')
+    .option('--spend-token <symbol>', 'contract_call: token the call takes from the wallet')
+    .option('--spend-amount <amount>', 'contract_call: how much of it, for example 25')
 }
 
-export function buildActionFromOptions(opts: Record<string, string>): Action {
-  const chain = opts['chain'] as ChainId
-  const kind = opts['kind']
+const flag = (name: keyof ActionOptions): string => `--${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`
 
-  if (kind === 'transfer') {
-    const to = opts['to']
-    const token = opts['token']
-    const amount = opts['amount']
-    if (to === undefined || token === undefined || amount === undefined) {
-      throw new Error('transfer requires --to, --token, and --amount')
+export function parseChain(value: string | undefined): ChainId {
+  const chain = CHAIN_IDS.find(id => id === value)
+  if (chain === undefined) throw new Error(`--chain must be one of ${CHAIN_IDS.join(', ')}`)
+  return chain
+}
+
+function parseArgs(value: string): unknown[] {
+  let args: unknown
+  try {
+    args = JSON.parse(value)
+  } catch {
+    args = undefined
+  }
+  if (!Array.isArray(args)) throw new Error('--args must be a JSON list, for example \'["0x...", "1000000"]\'')
+  return args as unknown[]
+}
+
+// Amounts are read the way people write them. The decimals come from the policy.
+export function buildActionFromOptions(opts: ActionOptions, policy: Policy): Action {
+  const { kind } = opts
+  if (kind !== 'transfer' && kind !== 'swap' && kind !== 'contract_call') {
+    throw new Error('--kind must be one of transfer, swap, contract_call')
+  }
+  const chain = parseChain(opts.chain)
+
+  const need = (name: keyof ActionOptions): string => {
+    const value = opts[name]
+    if (value === undefined) throw new Error(`a ${kind} needs ${flag(name)}`)
+    return value
+  }
+  const listed = (symbol: string): TokenEntry => {
+    const tokens = policy.tokens.filter(t => t.chain === chain)
+    const token = tokens.find(t => t.symbol === symbol)
+    if (token === undefined) {
+      throw new Error(
+        `${symbol} is not in policy.tokens for ${chain}, so it cannot be used. ` +
+        `Listed: ${tokens.map(t => t.symbol).join(', ') || 'none'}`,
+      )
     }
-    return {
-      kind: 'transfer',
-      chain,
-      token: { token, amount: BigInt(amount), decimals: 18 },
-      to,
+    return token
+  }
+  const amount = (tokenName: keyof ActionOptions, amountName: keyof ActionOptions): TokenAmount => {
+    const token = listed(need(tokenName))
+    try {
+      return tokenAmount(need(amountName), token)
+    } catch (error) {
+      throw new Error(`${flag(amountName)}: ${(error as Error).message}`)
     }
   }
+  const optional = (tokenName: 'valueToken' | 'spendToken', amountName: 'valueAmount' | 'spendAmount'): TokenAmount | undefined =>
+    opts[tokenName] === undefined && opts[amountName] === undefined ? undefined : amount(tokenName, amountName)
 
-  if (kind === 'swap') {
-    const to = opts['to']
-    const fromToken = opts['fromToken']
-    const fromAmount = opts['fromAmount']
-    const via = opts['via']
-    if (to === undefined || fromToken === undefined || fromAmount === undefined || via === undefined) {
-      throw new Error('swap requires --to, --from-token, --from-amount, and --via')
-    }
-    return {
-      kind: 'swap',
-      chain,
-      from: { token: fromToken, amount: BigInt(fromAmount), decimals: 18 },
-      to,
-      via,
-      maxSlippage: Number(opts['slippage'] ?? '50'),
+  switch (kind) {
+    case 'transfer':
+      return { kind, chain, token: amount('token', 'amount'), to: need('to') }
+    case 'swap':
+      return {
+        kind,
+        chain,
+        from: amount('fromToken', 'fromAmount'),
+        to: need('to'),
+        via: need('via'),
+        maxSlippage: Number(need('slippage')),
+        calldata: need('calldata') as `0x${string}`,
+      }
+    case 'contract_call': {
+      const value = optional('valueToken', 'valueAmount')
+      const spend = optional('spendToken', 'spendAmount')
+      return {
+        kind,
+        chain,
+        contract: need('contract'),
+        method: need('method'),
+        args: parseArgs(opts.args ?? '[]'),
+        ...(value !== undefined ? { value } : {}),
+        ...(spend !== undefined ? { spend: [spend] } : {}),
+      }
     }
   }
-
-  if (kind === 'contract_call') {
-    const contract = opts['contract']
-    const method = opts['method']
-    if (contract === undefined || method === undefined) {
-      throw new Error('contract_call requires --contract and --method')
-    }
-    const valueToken = opts['valueToken']
-    const valueAmount = opts['valueAmount']
-    const base = {
-      kind: 'contract_call' as const,
-      chain,
-      contract,
-      method,
-      args: [] as unknown[],
-    }
-    if (valueToken !== undefined && valueAmount !== undefined) {
-      return { ...base, value: { token: valueToken, amount: BigInt(valueAmount), decimals: 18 } }
-    }
-    return base
-  }
-
-  throw new Error('--kind must be one of: swap, transfer, contract_call')
 }

@@ -1,317 +1,172 @@
-import { describe, it, expect, vi } from 'vitest'
-import {
-  createAgent,
-  createMultiChainAdapter,
-  getPolicyRejectionMessage,
-  runPipeline,
-  createMemoryCapLockProvider,
-  createMemoryApprovalProvider,
-} from '@txfence/core'
-import type { TransferAction, BoundAction, Policy, SwapAction, SimulationResult, MetadataVerifier } from '@txfence/core'
-import { simulateEvmAction, executeEvmAction, privateKeySigner } from '@txfence/evm'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createMemoryApprovalProvider, createMemoryCapLockProvider } from '@txfence/core'
+import type { SwapAction } from '@txfence/core'
+import { createEvmAdapter } from '@txfence/evm'
+import { AGENT, FRIEND, eth, startTestChain } from './support/chain.js'
+import type { TestChain } from './support/chain.js'
+import { expectRejected, expectStatus, testAgent } from './support/agent.js'
+import type { Setup } from './support/agent.js'
+import { transferEth } from './support/actions.js'
+import { withRpcProxy } from './support/proxy.js'
 
-// process is a Node.js global available in the vitest/Node.js runtime
-declare const process: { env: Record<string, string | undefined> }
+let chain: TestChain
+beforeAll(async () => { chain = await startTestChain() })
+afterAll(async () => { await chain.stop() })
 
-const ANVIL_RPC = process.env['ANVIL_URL'] ?? 'http://172.31.187.15:8545'
-const TEST_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' as `0x${string}`
-const TEST_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
-const RECIPIENT = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+const ethSetup: Setup = { limits: { ETH: '10' }, recipients: [FRIEND] }
+const swapEth = (extra: Partial<SwapAction> = {}): SwapAction => ({
+  kind: 'swap', chain: 'ethereum', from: { token: 'ETH', amount: eth('0.01'), decimals: 18 },
+  to: 'USDC', via: chain.router, maxSlippage: 50, calldata: '0x00000000', ...extra,
+})
 
-const signer = privateKeySigner(TEST_PRIVATE_KEY)
-const evmAdapter = { simulate: simulateEvmAction }
-const adapter = createMultiChainAdapter({ ethereum: evmAdapter })
-
-const policy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'ETH', amount: 10n * 10n ** 18n, decimals: 18 },
-  allowedContracts: [],
-  requireSimulation: true,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'ETH', amount: 100n * 10n ** 18n, decimals: 18 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
-
-const agent = createAgent(
-  { chains: ['ethereum'], policies: policy, signer },
-  { ethereum: evmAdapter },
-  { ethereum: ANVIL_RPC },
-  (action, chainId, rpcUrl, evaluation, simulation) =>
-    executeEvmAction(action, chainId, rpcUrl, signer, evaluation, simulation),
-)
-
-// suppress unused variable warnings for module-level declarations kept for future use
-void TEST_ADDRESS
-void adapter
-
-// ── Pure policy pipeline tests (no Anvil required) ───────────────────────────
-
-describe('policy pipeline — no Anvil required', () => {
-  const purePolicy: Policy = {
-    chains: ['ethereum'],
-    maxSpendPerTx: { token: 'ETH', amount: 100000000000000000n, decimals: 18 },
-    allowedContracts: [{ address: '0xUNISWAP', chain: 'ethereum' }],
-    requireSimulation: false,
-    gasBufferMultiplier: 1.2,
-    humanApprovalThreshold: { token: 'ETH', amount: 500000000000000000n, decimals: 18 },
-    humanApprovalTimeoutMs: 100,
-    capLockMode: 'per-agent',
-  }
-
-  const pureTransfer: TransferAction = {
-    kind: 'transfer',
-    chain: 'ethereum',
-    token: { token: 'ETH', amount: 10000000000000000n, decimals: 18 },
-    to: RECIPIENT,
-  }
-
+describe('policy checks', () => {
   it('rejects when slippage is not declared', async () => {
-    const swapNoSlippage: SwapAction = {
-      kind: 'swap', chain: 'ethereum',
-      from: { token: 'ETH', amount: 10000000000000000n, decimals: 18 },
-      to: 'USDC', via: '0xUNISWAP', maxSlippage: 0,
-    }
-    const result = await runPipeline(swapNoSlippage, purePolicy, {}, {})
-    expect(result.status).toBe('policy_rejected')
-    if (result.status === 'policy_rejected') {
-      expect(result.evaluation.rejectionReason).toBe('slippage_not_declared')
-    }
+    expectRejected(await testAgent(chain, { ...ethSetup, contracts: [chain.router] }).submit(swapEth({ maxSlippage: 0 })), 'slippage_not_declared')
   })
 
   it('rejects when contract is not on allowlist', async () => {
-    const unknownContract: SwapAction = {
-      kind: 'swap', chain: 'ethereum',
-      from: { token: 'ETH', amount: 10000000000000000n, decimals: 18 },
-      to: 'USDC', via: '0xUNKNOWN_ROUTER', maxSlippage: 50,
-    }
-    const result = await runPipeline(unknownContract, purePolicy, {}, {})
-    expect(result.status).toBe('policy_rejected')
-    if (result.status === 'policy_rejected') {
-      expect(result.evaluation.rejectionReason).toBe('contract_not_allowed')
-    }
+    expectRejected(await testAgent(chain, ethSetup).submit(swapEth()), 'contract_not_allowed')
   })
 
   it('rejects when spend exceeds cap', async () => {
-    const bigSpend: TransferAction = {
-      kind: 'transfer', chain: 'ethereum',
-      token: { token: 'ETH', amount: 200000000000000000n, decimals: 18 },
-      to: RECIPIENT,
-    }
-    const result = await runPipeline(bigSpend, purePolicy, {}, {})
-    expect(result.status).toBe('policy_rejected')
-    if (result.status === 'policy_rejected') {
-      expect(result.evaluation.rejectionReason).toBe('spend_exceeds_cap')
-    }
+    expectRejected(await testAgent(chain, ethSetup).submit(transferEth('10.1', FRIEND)), 'spend_exceeds_cap')
   })
 
   it('rejects when gas buffer is below policy minimum', async () => {
-    const lowBufferSim: SimulationResult = {
-      success: true, wouldRevert: false, chain: 'ethereum',
-      simulatedAtBlock: 1000, gasEstimate: 21000n,
-      gasBufferApplied: 0.5,
-      coverageLevel: 'basic', caveats: ['state_may_diverge'], provider: 'eth_call',
+    const evm = createEvmAdapter()
+    const adapter = {
+      ...evm,
+      simulate: async (...args: Parameters<typeof evm.simulate>) => ({ ...await evm.simulate(...args), gasBufferApplied: 0.5 }),
     }
-    const mockLowBuffer = { simulate: vi.fn().mockResolvedValue(lowBufferSim) }
-    const lowBufferPolicy: Policy = { ...purePolicy, requireSimulation: true }
-
-    const result = await runPipeline(
-      pureTransfer, lowBufferPolicy,
-      { ethereum: mockLowBuffer },
-      { ethereum: 'http://mock' },
-    )
-    expect(result.status).toBe('policy_rejected')
-    if (result.status === 'policy_rejected') {
-      expect(result.evaluation.rejectionReason).toBe('gas_buffer_insufficient')
-    }
+    expectRejected(await testAgent(chain, { ...ethSetup, adapter }).submit(transferEth('0.1', FRIEND)), 'gas_buffer_insufficient')
   })
 
-  it('rejects when contract entry has expired', async () => {
-    const expiredPolicy: Policy = {
-      ...purePolicy,
-      allowedContracts: [{
-        address: '0xUNISWAP',
-        chain: 'ethereum',
-        expiresAt: Date.now() - 1000,
-      }],
-    }
-    const swapExpired: SwapAction = {
-      kind: 'swap', chain: 'ethereum',
-      from: { token: 'ETH', amount: 10000000000000000n, decimals: 18 },
-      to: 'USDC', via: '0xUNISWAP', maxSlippage: 50,
-    }
-    // checkMetadata (where expiresAt is checked) only runs when metadataVerifier is provided
-    const mockVerifier: MetadataVerifier = {
-      verifyContract: async () => ({ verified: true }),
-    }
-    const result = await runPipeline(
-      swapExpired, expiredPolicy, {}, {}, undefined, undefined, mockVerifier,
-    )
-    expect(result.status).toBe('policy_rejected')
-    if (result.status === 'policy_rejected') {
-      expect(result.evaluation.rejectionReason).toBe('contract_entry_expired')
-    }
+  it('rejects when contract entry has expired, also without a verifier', async () => {
+    const contracts = [{ address: chain.router, chain: 'ethereum' as const, expiresAt: Date.now() - 1000 }]
+    expectRejected(await testAgent(chain, { ...ethSetup, contracts }).submit(swapEth()), 'contract_entry_expired')
   })
 
-  it('returns approval_timeout when spend exceeds threshold and no provider configured', async () => {
-    const approvalPolicy: Policy = {
-      ...purePolicy,
-      humanApprovalThreshold: { token: 'ETH', amount: 1n, decimals: 18 },
-      humanApprovalTimeoutMs: 100,
-    }
-    const result = await runPipeline(pureTransfer, approvalPolicy, {}, {})
-    expect(result.status).toBe('approval_timeout')
-  })
-
-  it('returns approval_timeout when provider rejects the request', async () => {
-    const approvalProvider = createMemoryApprovalProvider()
-    const approvalPolicy: Policy = {
-      ...purePolicy,
-      humanApprovalThreshold: { token: 'ETH', amount: 1n, decimals: 18 },
-      humanApprovalTimeoutMs: 200,
-    }
-
-    setTimeout(() => {
-      const pending = approvalProvider.pending()
-      const first = pending[0]
-      if (first !== undefined) {
-        approvalProvider.decide(first.token, 'rejected')
-      }
-    }, 50)
-
-    const result = await runPipeline(
-      pureTransfer, approvalPolicy, {}, {}, undefined, undefined, undefined, approvalProvider,
-    )
-    expect(result.status).toBe('approval_timeout')
+  it('rejects when spend exceeds threshold and no approval provider is configured', async () => {
+    expectRejected(await testAgent(chain, { ...ethSetup, approvals: { ETH: '0' } }).submit(transferEth('0.1', FRIEND)), 'approval_provider_missing')
   })
 })
 
-// ── EVM integration tests — require Anvil ────────────────────────────────────
+describe('approvals', () => {
+  const decideFirst = async (decision: 'approved' | 'rejected') => {
+    const approvalProvider = createMemoryApprovalProvider()
+    const pending = testAgent(chain, {
+      ...ethSetup, approvals: { ETH: '0' }, approvalProvider, policy: { humanApprovalTimeoutMs: 5000 },
+    }).submit(transferEth('0.1', FRIEND))
+    while (approvalProvider.pending().length === 0) await new Promise(resolve => setTimeout(resolve, 10))
+    approvalProvider.decide(approvalProvider.pending()[0]!.token, decision)
+    const result = await pending
+    expect(approvalProvider.pending()).toHaveLength(0)
+    return result
+  }
 
-describe.skipIf(!process.env['ANVIL_URL'])('EVM integration — requires Anvil', () => {
-  it('simulates a transfer action successfully', async () => {
-    const action: TransferAction = {
-      kind: 'transfer',
-      chain: 'ethereum',
-      token: { token: 'ETH', amount: 1n * 10n ** 18n, decimals: 18 },
-      to: RECIPIENT,
-    }
-    const result = await simulateEvmAction(action, 'ethereum', ANVIL_RPC)
-    expect(result.success).toBe(true)
-    expect(result.chain).toBe('ethereum')
-    expect(result.gasEstimate).toBeGreaterThan(0n)
-    expect(result.coverageLevel).toBe('basic')
-    expect(result.caveats).toContain('state_may_diverge')
-  }, 30000)
+  it('returns approval_rejected when a person says no', async () => {
+    const sent = await chain.sentCount(AGENT)
+    expectStatus(await decideFirst('rejected'), 'approval_rejected')
+    expect(await chain.sentCount(AGENT)).toBe(sent)
+  })
 
-  it('executes a real ETH transfer on the Anvil fork', async () => {
-    const action: TransferAction = {
-      kind: 'transfer',
-      chain: 'ethereum',
-      token: { token: 'ETH', amount: 1n * 10n ** 17n, decimals: 18 },
-      to: RECIPIENT,
-    }
-    const result = await agent.submit({ action, policy })
-    expect(result.status).toBe('success')
-    if (result.status === 'success') {
-      expect(result.receipt.txHash).toMatch(/^0x[a-fA-F0-9]{64}$/)
-      expect(result.receipt.confirmedAtBlock).toBeGreaterThan(0)
-      expect(result.receipt.gasUsed).toBeGreaterThan(0n)
-      expect(result.receipt.policyEvaluation.passed).toBe(true)
-    }
-  }, 30000)
+  it('sends the transaction when a person says yes', async () => {
+    const before = await chain.ethBalance(FRIEND)
+    expectStatus(await decideFirst('approved'), 'success')
+    expect(await chain.ethBalance(FRIEND) - before).toBe(eth('0.1'))
+  })
+})
 
-  it('returns execution_failed when the transaction would fail', async () => {
-    const higherCapPolicy: Policy = {
-      ...policy,
-      maxSpendPerTx: { token: 'ETH', amount: 99999n * 10n ** 18n, decimals: 18 },
-    }
-    const higherCapAgent = createAgent(
-      { chains: ['ethereum'], policies: higherCapPolicy, signer },
-      { ethereum: evmAdapter },
-      { ethereum: ANVIL_RPC },
-      (action, chainId, rpcUrl, evaluation, simulation) =>
-        executeEvmAction(action, chainId, rpcUrl, signer, evaluation, simulation),
-    )
-    const action: TransferAction = {
-      kind: 'transfer',
-      chain: 'ethereum',
-      token: { token: 'ETH', amount: 9999n * 10n ** 18n, decimals: 18 },
-      to: RECIPIENT,
-    }
-    const result = await higherCapAgent.submit({ action, policy: higherCapPolicy })
-    expect(['execution_failed', 'policy_rejected', 'simulation_failed']).toContain(result.status)
-  }, 30000)
+describe('sending', () => {
+  it('shows what a transfer would do without sending it', async () => {
+    const sent = await chain.sentCount(AGENT)
+    const result = await testAgent(chain, ethSetup).dryRun(transferEth('1', FRIEND))
+    expect(result.wouldProceed).toBe(true)
+    expect(result.simulation).toMatchObject({ success: true, chain: 'ethereum', coverageLevel: 'measured' })
+    expect(result.simulation?.gasEstimate).toBeGreaterThan(0n)
+    expect(await chain.sentCount(AGENT)).toBe(sent)
+  })
+
+  it('executes a real ETH transfer', async () => {
+    const { receipt } = expectStatus(await testAgent(chain, ethSetup).submit(transferEth('0.1', FRIEND)), 'success')
+    expect(receipt.txHash).toMatch(/^0x[a-f0-9]{64}$/)
+    expect(receipt.confirmedAtBlock).toBeGreaterThan(0)
+    expect(receipt.gasUsed).toBeGreaterThan(0n)
+    expect(receipt.policyEvaluation).toMatchObject({ passed: true, stage: 'measured' })
+  })
+
+  it('does not send when the wallet cannot pay', async () => {
+    const result = await testAgent(chain, { ...ethSetup, limits: { ETH: '99999' } }).submit(transferEth('99998', FRIEND))
+    expectStatus(result, 'simulation_failed')
+  })
 
   it('cap lock blocks second concurrent transfer', async () => {
-    const capPolicy: Policy = {
-      ...policy,
-      maxSpendPerTx: { token: 'ETH', amount: 10000000000000000000n, decimals: 18 },
-      requireSimulation: false,
-      capLocks: [{ capId: 'test-cap', absoluteCap: { maxAmount: 150000000000000000n, token: 'ETH' } }],
+    const cap = { capId: 'test-cap', absoluteCap: { maxAmount: eth('0.15'), token: 'ETH' } }
+    const agent = testAgent(chain, { ...ethSetup, policy: { capLocks: [cap] }, capLockProvider: createMemoryCapLockProvider([cap]) })
+    const results = await Promise.all([agent.submit(transferEth('0.1', FRIEND)), agent.submit(transferEth('0.1', FRIEND))])
+    expectRejected(results.find(r => r.status !== 'success')!, 'cap_lock_unavailable')
+    expect(results.filter(r => r.status === 'success')).toHaveLength(1)
+  })
+})
+
+// Since EIP-7708, already active on Sepolia, every coin transfer writes a real event.
+// The local chain cannot do that yet, so its answers are changed to look like it.
+describe('a network where coin transfers write events', () => {
+  const SIMULATED = `"0x${'e'.repeat(40)}"`
+  const REAL = `"0x${'f'.repeat(39)}e"`
+  const real = (answer: string): string => answer.replaceAll(SIMULATED, REAL)
+  // Some nodes may report the same movement in both ways.
+  const both = (answer: string): string => {
+    const body = JSON.parse(answer) as { result?: Array<{ calls?: Array<{ logs?: Array<{ address: string }> }> }> }
+    if (!Array.isArray(body.result)) return answer
+    for (const call of body.result.flatMap(b => b.calls ?? [])) {
+      call.logs = (call.logs ?? []).flatMap(l => `"${l.address}"` === SIMULATED ? [l, { ...l, address: REAL.slice(1, -1) }] : [l])
     }
+    return JSON.stringify(body)
+  }
 
-    const capLockProvider = createMemoryCapLockProvider([{
-      capId: 'test-cap',
-      absoluteCap: { maxAmount: 150000000000000000n, token: 'ETH' },
-    }])
+  it.each([['with the real events', real], ['with both kinds of events', both]])('measures coins exactly %s', async (_, change) => {
+    await withRpcProxy(chain.rpcUrl, () => undefined, async rpcUrl => {
+      const agent = testAgent(chain, { ...ethSetup, rpcUrl })
+      const { receipt } = expectStatus(await agent.submit(transferEth('0.1', FRIEND)), 'success')
+      expect(receipt.simulation.effects?.balanceChanges.find(c => c.token === 'native')?.change).toBe(-eth('0.1'))
+      expectRejected(await agent.submit(transferEth('10.1', FRIEND)), 'spend_exceeds_cap')
+    }, change)
+  })
+})
 
-    const smallTransfer: TransferAction = {
-      kind: 'transfer', chain: 'ethereum',
-      token: { token: 'ETH', amount: 100000000000000000n, decimals: 18 },
-      to: RECIPIENT,
-    }
+// Large endpoints consist of several nodes. The one that simulates may not know the
+// newest block yet.
+describe('an endpoint that is a block behind', () => {
+  const error = { code: -32000, message: 'block not found: 0x4800bd2' }
+  const behindFor = (times: number, test: (rpcUrl: string) => Promise<void>) => {
+    let asked = 0
+    return withRpcProxy(chain.rpcUrl, ({ method }) => method === 'eth_simulateV1' && asked++ < times ? { error } : undefined, test)
+  }
 
-    const [result1, result2] = await Promise.all([
-      runPipeline(smallTransfer, capPolicy, { ethereum: evmAdapter }, { ethereum: ANVIL_RPC }, undefined, capLockProvider),
-      runPipeline(smallTransfer, capPolicy, { ethereum: evmAdapter }, { ethereum: ANVIL_RPC }, undefined, capLockProvider),
-    ])
-
-    const rejections = [result1, result2].filter(r => {
-      if (r.status !== 'policy_rejected') return false
-      return r.evaluation.rejectionReason === 'cap_lock_unavailable'
+  it('is asked again', async () => {
+    await behindFor(3, async rpcUrl => {
+      expectStatus(await testAgent(chain, { ...ethSetup, rpcUrl }).submit(transferEth('0.1', FRIEND)), 'success')
     })
-    expect(rejections).toHaveLength(1)
+  })
 
-    const nonRejection = [result1, result2].find(r => r.status !== 'policy_rejected')
-    expect(nonRejection).toBeDefined()
-    expect(nonRejection?.status).toBe('execution_failed')
-  }, 30000)
+  it('is named as the problem when it stays behind', async () => {
+    await behindFor(Infinity, async rpcUrl => {
+      const { failure } = expectStatus(await testAgent(chain, { ...ethSetup, rpcUrl }).submit(transferEth('0.1', FRIEND)), 'simulation_failed').simulation
+      expect(failure).toMatchObject({ kind: 'rpc_error', message: expect.stringContaining('block not found') })
+    })
+  })
+})
 
-  it('approval approved via memory provider — proceeds to execution', async () => {
-    const approvalProvider = createMemoryApprovalProvider()
-    const approvalPolicy: Policy = {
-      ...policy,
-      humanApprovalThreshold: { token: 'ETH', amount: 1n, decimals: 18 },
-      humanApprovalTimeoutMs: 5000,
-      requireSimulation: true,
-    }
-
-    const smallTransfer: TransferAction = {
-      kind: 'transfer', chain: 'ethereum',
-      token: { token: 'ETH', amount: 100000000000000000n, decimals: 18 },
-      to: RECIPIENT,
-    }
-
-    setTimeout(() => {
-      const pending = approvalProvider.pending()
-      const first = pending[0]
-      if (first !== undefined) {
-        approvalProvider.decide(first.token, 'approved')
-      }
-    }, 200)
-
-    const result = await runPipeline(
-      smallTransfer, approvalPolicy,
-      { ethereum: evmAdapter }, { ethereum: ANVIL_RPC },
-      undefined, undefined, undefined, approvalProvider,
-    )
-
-    // Should have passed approval and reached execution_failed (no executor configured)
-    expect(result.status).toBe('execution_failed')
-    if (result.status === 'execution_failed') {
-      expect(result.reason.code).toBe('no_executor')
-    }
-    expect(approvalProvider.pending()).toHaveLength(1)
-  }, 30000)
+describe('an endpoint that has had enough requests', () => {
+  it.each([
+    { code: -32005, message: 'rate limit exceeded' },
+    { code: -32001, message: "You've reached the usage limit for your current plan" },
+  ])('is named as the problem, and not eth_simulateV1 (%j)', async error => {
+    await withRpcProxy(chain.rpcUrl, ({ method }) => method === 'eth_simulateV1' ? { error } : undefined, async rpcUrl => {
+      const { failure } = expectStatus(await testAgent(chain, { ...ethSetup, rpcUrl }).submit(transferEth('0.1', FRIEND)), 'simulation_failed').simulation
+      expect(failure?.kind).toBe('rpc_error')
+      expect(failure?.message).not.toContain('does not answer eth_simulateV1')
+    })
+  })
 })

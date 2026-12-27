@@ -5,15 +5,15 @@ import { Clipboard, Check } from "lucide-react";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const COMMAND = "$ npx txfence submit --kind transfer --chain ethereum";
+const COMMAND = "$ npx txfence submit --execute --kind transfer --amount 25 --token USDC …";
 
 const OUTPUT_LINES = [
-  { prefix: "policy  ", label: "chain allowed",             status: "pass" },
-  { prefix: "policy  ", label: "within spend cap",          status: "pass" },
-  { prefix: "policy  ", label: "contract on allowlist",     status: "pass" },
-  { prefix: "simulate", label: "no revert detected",        status: "pass" },
-  { prefix: "approve ", label: "below threshold, skipping", status: "skip" },
-  { prefix: "execute ", label: "0x4a3f…c291",               status: "done" },
+  { prefix: "policy  ", label: "chain, token and recipient allowed", status: "pass" },
+  { prefix: "policy  ", label: "25 USDC is within the limit",        status: "pass" },
+  { prefix: "simulate", label: "leaves the wallet: 25 USDC",         status: "pass" },
+  { prefix: "simulate", label: "no hidden allowances",               status: "pass" },
+  { prefix: "approve ", label: "below threshold, nobody is asked",   status: "skip" },
+  { prefix: "send    ", label: "mined, 0x4a3f…c291",                 status: "done" },
 ] as const;
 
 // ─── Typewriter hook ──────────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ export function Hero() {
   }, [commandDone]);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText("npm install @txfence/core");
+    await navigator.clipboard.writeText("npm install @txfence/core @txfence/evm");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -231,12 +231,29 @@ export function Hero() {
             }}
           >
             <span style={{ color: "var(--color-text-secondary)" }}>
-              The policy layer for autonomous agents.
+              Checks what a transaction really does before an agent sends it.
             </span>
             <span style={{ color: "var(--color-text-tertiary)" }}>
-              {" "}Simulation, spending controls, and human-in-the-loop — as
-              first-class primitives.
+              {" "}Limits per token, a list of who may receive money, and a
+              person who has to agree above an amount you choose.
             </span>
+          </p>
+
+          {/* Warning */}
+          <p
+            style={{
+              fontFamily: "var(--font-sans)",
+              fontSize: 13,
+              lineHeight: 1.6,
+              color: "var(--color-amber)",
+              border: "1px solid var(--color-border-secondary)",
+              borderRadius: 6,
+              padding: "0.625rem 0.875rem",
+              marginBottom: "1.25rem",
+            }}
+          >
+            Beta. Not audited. Ethereum-type chains only: Ethereum, Arbitrum, Optimism and Base, and
+            the test networks Sepolia and Base Sepolia. Use a wallet that holds only what you can afford to lose.
           </p>
 
           {/* Actions row */}
@@ -307,7 +324,7 @@ export function Hero() {
               onMouseLeave={() => setHoverSnippet(false)}
             >
               <span style={{ color: "var(--color-text-tertiary)" }}>$</span>
-              <span>npm install @txfence/core</span>
+              <span>npm install @txfence/core @txfence/evm</span>
               <button
                 onClick={handleCopy}
                 style={{
@@ -338,7 +355,7 @@ export function Hero() {
               color: "var(--color-text-tertiary)",
             }}
           >
-            v0.46.0 · 600+ tests passing · MIT · CI green
+            0.2.0 · beta · MIT
           </p>
         </div>
       </div>

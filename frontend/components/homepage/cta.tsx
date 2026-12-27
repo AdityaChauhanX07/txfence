@@ -11,7 +11,7 @@ export function CTA() {
   const [hoverGithub, setHoverGithub] = useState(false);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText("npm install @txfence/core");
+    await navigator.clipboard.writeText("npm install @txfence/core @txfence/evm");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -55,7 +55,7 @@ export function CTA() {
         >
           Self-hosted. MIT licensed. Runs on your infrastructure.
           <br />
-          600+ tests. 14 packages. Production-ready.
+          A beta. Try it on a local test chain first.
         </p>
 
         {/* Actions row */}
@@ -132,7 +132,7 @@ export function CTA() {
               color: "var(--color-text-secondary)",
             }}
           >
-            npm install @txfence/core
+            npm install @txfence/core @txfence/evm
           </span>
           <button
             onClick={handleCopy}

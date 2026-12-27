@@ -1,56 +1,69 @@
-// The poll endpoint must accept:
-//   GET  pollUrl?token={token}  -> { decision: 'approved' | 'rejected' | null }
-//   GET  pollUrl?token={token}&decision=approved  -> records decision, returns { decision: 'approved' }
-//   GET  pollUrl?token={token}&decision=rejected  -> records decision, returns { decision: 'rejected' }
-// The approveUrl and rejectUrl in the ApprovalRequest payload point to
-// pollUrl?token={token}&decision=approved and pollUrl?token={token}&decision=rejected respectively.
-// These can be embedded in email notifications for one-click approval.
-// Verify X-TXFence-Signature using HMAC-SHA256 before trusting the webhook payload.
-
-import { createHmac } from 'node:crypto'
+import { serializeWithBigInt } from '../serialization/bigint.js'
+import { isSignedDecision, requireSecret, signRequest, SIGNATURE_HEADER } from './signature.js'
+import type { SignedDecision } from './signature.js'
 import type { ApprovalProvider, ApprovalRequest, ApprovalDecision } from './types.js'
 
 export type WebhookApprovalOptions = {
-  webhookSecret?: string
+  // Address of the approval server, see createApprovalServer.
+  url: string
+  // Shared with the approval server. At least 32 characters, from the environment.
+  secret: string
   pollIntervalMs?: number
+  timeoutMs?: number
 }
 
-async function signPayload(payload: string, secret: string): Promise<string> {
-  return createHmac('sha256', secret).update(payload).digest('hex')
-}
+// Asks a separate approval server for decisions. A decision only counts when it is
+// signed with the secret, names this request and exactly what it shows, has not
+// expired and was not used before.
+export function createWebhookApprovalProvider(options: WebhookApprovalOptions): ApprovalProvider {
+  const secret = requireSecret(options.secret)
+  const base = options.url.replace(/\/+$/, '')
+  const timeoutMs = options.timeoutMs ?? 10_000
+  const open = new Map<string, ApprovalRequest>()
 
-export function createWebhookApprovalProvider(
-  webhookUrl: string,
-  pollUrl: string,
-  options?: WebhookApprovalOptions,
-): ApprovalProvider {
   return {
+    pollIntervalMs: options.pollIntervalMs ?? 2000,
+
     async request(req: ApprovalRequest): Promise<void> {
-      req.approveUrl = pollUrl + '?token=' + req.token + '&decision=approved'
-      req.rejectUrl = pollUrl + '?token=' + req.token + '&decision=rejected'
-
-      const body = JSON.stringify(req)
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      }
-
-      if (options?.webhookSecret !== undefined) {
-        const sig = await signPayload(body, options.webhookSecret)
-        headers['X-TXFence-Signature'] = sig
-      }
-
-      const response = await fetch(webhookUrl, { method: 'POST', headers, body })
-      if (!response.ok) {
-        throw new Error('webhook dispatch failed: ' + response.status)
-      }
+      const body = serializeWithBigInt(req)
+      const response = await fetch(`${base}/requests`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [SIGNATURE_HEADER]: signRequest(secret, body) },
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      if (!response.ok) throw new Error(`the approval server refused the request with status ${response.status}`)
+      open.set(req.token, req)
     },
 
     async poll(token: string): Promise<ApprovalDecision | null> {
-      const response = await fetch(pollUrl + '?token=' + token)
+      const req = open.get(token)
+      if (req === undefined) return null
+      if (Date.parse(req.expiresAt) <= Date.now()) {
+        open.delete(token)
+        return null
+      }
+
+      const response = await fetch(`${base}/decisions/${encodeURIComponent(token)}`, {
+        signal: AbortSignal.timeout(timeoutMs),
+      })
       if (response.status === 404) return null
-      if (!response.ok) throw new Error('poll failed: ' + response.status)
-      const data = await response.json() as { decision: ApprovalDecision | null }
-      return data.decision
+      if (!response.ok) throw new Error(`the approval server answered with status ${response.status}`)
+
+      const answer = await response.json() as SignedDecision | { decision: null } | null
+      if (answer === null || answer.decision === null) return null
+
+      const valid =
+        (answer.decision === 'approved' || answer.decision === 'rejected') &&
+        answer.token === req.token &&
+        answer.digest === req.digest &&
+        answer.expiresAt === req.expiresAt &&
+        isSignedDecision(secret, answer)
+      if (!valid) throw new Error('the approval server returned a decision that is not validly signed for this transaction')
+      if (Date.parse(req.expiresAt) <= Date.now()) return null
+
+      open.delete(token)
+      return answer.decision
     },
   }
 }

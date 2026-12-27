@@ -1,120 +1,131 @@
-import { describe, it, expect } from 'vitest'
-import { createMemoryApprovalProvider } from './memory.js'
+import { describe, expect, it, vi } from 'vitest'
 import { runPipeline } from '../agent/pipeline.js'
 import { approvalProviderContract } from '../contracts/index.js'
-import type { Policy } from '../types/policy.js'
-import type { TransferAction } from '../types/action.js'
+import { makeAdapter, makeOptions, makePolicy, makeTransaction, makeTransfer, usdc } from '../testing/fixtures.js'
+import { createMemoryApprovalProvider } from './memory.js'
+import { digestOfApproval } from './signature.js'
+import type { ApprovalProvider, ApprovalRequest } from './types.js'
 
-// ── fixtures ─────────────────────────────────────────────────────────────────
-
-const approvalPolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 10000n, decimals: 6 },
-  allowedContracts: [],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 500n, decimals: 6 },
-  humanApprovalTimeoutMs: 100,
-  capLockMode: 'per-agent',
-}
-
-const bigTransfer: TransferAction = {
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount: 1000n, decimals: 6 },
-  to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+const makeRequest = (token: string, expiresIn = 60_000): ApprovalRequest => {
+  const { from, to, digest } = makeTransaction(makeTransfer())
+  return {
+    token,
+    digest,
+    transaction: { chain: 'ethereum', from, to, value: '0', data: '0x' },
+    spends: [], reasons: [],
+    action: makeTransfer(),
+    simulation: { gasEstimate: '21000', coverageLevel: 'measured', caveats: [] },
+    policyContext: { maxSpendPerTx: [], humanApprovalThreshold: [] },
+    requestedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + expiresIn).toISOString(),
+  }
 }
 
 // ── createMemoryApprovalProvider ─────────────────────────────────────────────
 
 describe('createMemoryApprovalProvider', () => {
   it('starts with no pending requests', () => {
-    const provider = createMemoryApprovalProvider()
-    expect(provider.pending()).toHaveLength(0)
+    expect(createMemoryApprovalProvider().pending()).toHaveLength(0)
   })
 
   it('records a request via request()', async () => {
     const provider = createMemoryApprovalProvider()
-    await provider.request({
-      token: 'abc',
-      action: bigTransfer,
-      simulation: { gasEstimate: '21000', coverageLevel: 'partial', caveats: [] },
-      policyContext: {
-        maxSpendPerTx: { token: 'USDC', amount: '10000' },
-        humanApprovalThreshold: { token: 'USDC', amount: '500' },
-      },
-      requestedAt: new Date().toISOString(),
-      expiresAt: new Date().toISOString(),
-      approveUrl: '',
-      rejectUrl: '',
-    })
-    expect(provider.pending()).toHaveLength(1)
-    expect(provider.pending()[0]!.token).toBe('abc')
+    await provider.request(makeRequest('abc'))
+    expect(provider.pending().map(r => r.token)).toEqual(['abc'])
   })
 
   it('returns null from poll before a decision is made', async () => {
     const provider = createMemoryApprovalProvider()
-    const result = await provider.poll('unknown-token')
-    expect(result).toBeNull()
+    await provider.request(makeRequest('abc'))
+    expect(await provider.poll('abc')).toBeNull()
   })
 
-  it('returns the decision after decide() is called', async () => {
+  it.each(['approved', 'rejected'] as const)('returns %s after decide(), once', async decision => {
     const provider = createMemoryApprovalProvider()
-    provider.decide('tok1', 'approved')
-    const result = await provider.poll('tok1')
-    expect(result).toBe('approved')
+    await provider.request(makeRequest('abc'))
+    provider.decide('abc', decision)
+    expect(provider.pending()).toHaveLength(0)
+    expect(await provider.poll('abc')).toBe(decision)
+    expect(await provider.poll('abc')).toBeNull()
   })
 
-  it('returns rejected decision correctly', async () => {
+  it('ignores a decision without a request, after expiry, or a second one', async () => {
     const provider = createMemoryApprovalProvider()
-    provider.decide('tok2', 'rejected')
-    expect(await provider.poll('tok2')).toBe('rejected')
+    provider.decide('early', 'approved')
+    await provider.request(makeRequest('early'))
+    expect(await provider.poll('early')).toBeNull()
+
+    await provider.request(makeRequest('late', -1))
+    provider.decide('late', 'approved')
+    expect(await provider.poll('late')).toBeNull()
+
+    await provider.request(makeRequest('twice'))
+    provider.decide('twice', 'rejected')
+    provider.decide('twice', 'approved')
+    expect(await provider.poll('twice')).toBe('rejected')
   })
 })
 
 // ── runPipeline with approval provider ───────────────────────────────────────
 
 describe('runPipeline with approval provider', () => {
-  it('returns approval_timeout when no provider is configured and spend exceeds threshold', async () => {
-    const result = await runPipeline(bigTransfer, approvalPolicy, {}, {})
-    expect(result.status).toBe('approval_timeout')
+  const run = (approvalProvider?: ApprovalProvider, adapter = makeAdapter()) => runPipeline(makeTransfer(usdc(1000n)), makeOptions({
+    policy: makePolicy({ maxSpendPerTx: [usdc(10_000n)], humanApprovalThreshold: [usdc(500n)], humanApprovalTimeoutMs: 1000 }),
+    adapters: { ethereum: adapter },
+    ...(approvalProvider !== undefined ? { approvalProvider } : {}),
+  }))
+
+  const decide = async (decision: 'approved' | 'rejected') => {
+    const provider = createMemoryApprovalProvider()
+    const adapter = makeAdapter()
+    const pending = run(provider, adapter)
+    await vi.waitFor(() => expect(provider.pending()).toHaveLength(1))
+    const request = provider.pending()[0]!
+    provider.decide(request.token, decision)
+    return { result: await pending, request, adapter }
+  }
+
+  it('refuses when no provider is configured and spend exceeds threshold', async () => {
+    const adapter = makeAdapter()
+    const result = await run(undefined, adapter)
+    expect(result).toMatchObject({ status: 'policy_rejected', evaluation: { rejectionReason: 'approval_provider_missing' } })
+    expect(adapter.sign).not.toHaveBeenCalled()
   })
 
-  it('dispatches an approval request when provider is configured and spend exceeds threshold', async () => {
-    const provider = createMemoryApprovalProvider()
-    setTimeout(() => provider.decide(provider.pending()[0]!.token, 'approved'), 20)
-    const result = await runPipeline(
-      bigTransfer, approvalPolicy, {}, {}, undefined, undefined, undefined, provider,
-    )
-    expect(provider.pending()).toHaveLength(1)
-    expect(result.status).toBe('execution_failed')
+  it('shows a person the exact transaction and what it spends', async () => {
+    const { request } = await decide('approved')
+    const { from, to, data } = makeTransaction(makeTransfer(usdc(1000n)))
+    expect(request).toMatchObject({
+      digest: digestOfApproval(request),
+      transaction: { chain: 'ethereum', from, to, value: '0', data },
+      spends: [{ token: 'USDC', amount: '0.001' }],
+      policyContext: { humanApprovalThreshold: [{ token: 'USDC', amount: '0.0005' }] },
+    })
+    expect(request.reasons[0]).toContain('more than the approval threshold')
   })
 
-  it('proceeds past approval when decision is approved', async () => {
-    const provider = createMemoryApprovalProvider()
-    setTimeout(() => provider.decide(provider.pending()[0]!.token, 'approved'), 20)
-    const result = await runPipeline(
-      bigTransfer, approvalPolicy, {}, {}, undefined, undefined, undefined, provider,
-    )
-    expect(result.status).not.toBe('approval_timeout')
+  it('sends when decision is approved', async () => {
+    const { result, adapter } = await decide('approved')
+    expect(result.status).toBe('success')
+    expect(adapter.send).toHaveBeenCalledOnce()
   })
 
-  it('returns approval_timeout when decision is rejected', async () => {
-    const provider = createMemoryApprovalProvider()
-    setTimeout(() => provider.decide(provider.pending()[0]!.token, 'rejected'), 20)
-    const result = await runPipeline(
-      bigTransfer, approvalPolicy, {}, {}, undefined, undefined, undefined, provider,
-    )
-    expect(result.status).toBe('approval_timeout')
+  it('returns approval_rejected when decision is rejected', async () => {
+    const { result, adapter } = await decide('rejected')
+    expect(result.status).toBe('approval_rejected')
+    expect(adapter.sign).not.toHaveBeenCalled()
   })
 
   it('returns approval_timeout when timeout expires with no decision', async () => {
-    const provider = createMemoryApprovalProvider()
-    const result = await runPipeline(
-      bigTransfer, approvalPolicy, {}, {}, undefined, undefined, undefined, provider,
-    )
-    expect(result.status).toBe('approval_timeout')
+    const adapter = makeAdapter()
+    expect((await run(createMemoryApprovalProvider(), adapter)).status).toBe('approval_timeout')
+    expect(adapter.sign).not.toHaveBeenCalled()
+  })
+
+  it('returns approval_timeout, and never success, when polling keeps failing', async () => {
+    const provider: ApprovalProvider = { pollIntervalMs: 10, request: async () => undefined, poll: () => Promise.reject(new Error('offline')) }
+    expect((await run(provider)).status).toBe('approval_timeout')
   })
 })
 
-approvalProviderContract('createMemoryApprovalProvider — contract', () => createMemoryApprovalProvider())
+approvalProviderContract('createMemoryApprovalProvider: contract', () => createMemoryApprovalProvider())

@@ -1,153 +1,63 @@
-# txfence security model
+# Security model
 
-This document describes the threat model for txfence, what the SDK protects against, and what it does not protect against. Teams deploying txfence in production should read this before doing so.
+**txfence is a beta and has not been audited.** Use a wallet that holds only what you can afford to lose. This page says what is checked, what is trusted and what can still go wrong.
 
-Related reading: [docs/failure-taxonomy.md](failure-taxonomy.md) catalogues how autonomous agents fail and which failure modes txfence addresses. [docs/txfence-failure-taxonomy.md](txfence-failure-taxonomy.md) catalogues how txfence itself can fail.
+## What it is for
 
----
+An autonomous agent proposes transactions. It may be wrong, confused or misled by text it has read. txfence stands between the agent and the wallet and refuses what your policy does not allow. That only works if the agent cannot reach the private key, the policy or the approval secret in another way.
 
-## Threat model
+## How a transaction is checked
 
-txfence is designed to protect against **policy failures** — cases where an autonomous agent executes an action that was not intended by the humans who configured it. This includes:
+1. **What the action says.** Chain, tokens, decimals, contract, recipient, amount and slippage are compared with the policy.
+2. **One exact transaction.** It is built with its nonce, gas and data. Only this transaction can be signed.
+3. **What it does.** The transaction is simulated on the latest block with `eth_simulateV1`. txfence reads the balance of every token in the policy before and after, follows movements of the native coin, reads who receives tokens of the wallet, and reads the allowances behind every approval event.
+4. **Comparison.** Whatever leaves the wallet, including allowances, must be declared by the action and within the limit for that token. Assets that are not in the policy may not move at all. NFTs and approvals for whole collections are always refused. If the called contract is a token of the policy, everyone who receives that token from the wallet has to be in `allowedRecipients`, whatever the method is called.
+5. **Caps, rules and approval.** The measured amount is reserved from the caps and counted for the rules before anyone is asked. A person has to agree above the threshold, and whenever a contract call takes money and brings back no token or coin of the policy. They see the measured amounts. Their decision is signed for the chain, sender, receiver, value, data and these amounts.
+6. **Check again.** After an approval, when the nonce was used, or when the last check is older than `simulationStalenessMs`, the transaction gets a new nonce and new fees and goes through every check again. Chain, sender, receiver, value and data have to stay the same, and it may not take more of any token than the person agreed to. Otherwise nothing is sent.
+7. **Signing.** The signed transaction is compared with the checked one before it is sent.
+8. **The result.** It is `success` only if the transaction was mined, worked and was recorded.
 
-- An agent spending more than the declared limit per transaction
-- An agent interacting with a contract not on the allowlist
-- An agent executing a transaction that simulation indicated would fail
-- An agent executing without human approval when the spend exceeds the approval threshold
-- Two agents simultaneously exhausting a shared spend cap
-- A transaction executing on a chain the agent was not configured for
+If a step fails, gives no answer or gives an answer that makes no sense, the transaction is not sent.
 
-txfence is **not** a general security tool. It does not protect against all threat vectors. The threats below are explicitly out of scope.
+## What it cannot protect against
 
----
+**The chain can change between the check and the send.** The simulation is a snapshot. Prices move, contracts are upgraded, and a contract can tell a simulation from a real block and behave differently. A malicious contract that you allow can do this on purpose, within the allowances and coins you give it. The gap between the last check and the send is kept short, also after a long wait for a person, but it never closes.
 
-## What txfence protects against
+**Caps and rules in memory only cover one running process.** They start at zero after a restart. Two programs, or two windows of an assistant, each have their own. This release has no provider that works across processes.
 
-### Policy enforcement
+**A leaked key.** Whoever has it can sign without txfence.
 
-**Spend cap enforcement** — `maxSpendPerTx` is enforced at the policy evaluation layer before signing. An action whose spend exceeds the cap is rejected before a transaction is built. This protection is structural: the bound is encoded in the policy check, not in application code.
+**Contracts you allow.** Allowing a contract means the agent can lose up to its limits and caps through it. txfence checks how much a contract takes, not whether it is honest or safe, and not where it passes the money on to. A call that brings nothing back needs a person, but a router call can return a tiny amount and send the rest elsewhere. That is also true for a `swap`. What limits the damage are `maxSpendPerTx`, `humanApprovalThreshold` and `capLocks`. Without `capLocks` the agent can repeat the call until the wallet is empty, so `validateConfig` warns about contracts without caps. With `allowPaymentsWithoutReturn: true` on an entry, no person is asked about one-way payments to that contract below the threshold.
 
-**Contract allowlist** — actions targeting contracts not on `allowedContracts` are rejected before simulation runs. Optional metadata verification (bytecode hash, owner address, expiry timestamp) can detect contracts that have been upgraded, transferred, or deprecated since the entry was created.
+A pinned `bytecodeHash` on a proxy covers only the proxy, not the code behind it.
 
-**Chain scoping** — actions targeting a chain not in `policy.chains` are rejected immediately. Chain ID is verified against the connected provider before every signing operation, preventing cross-chain intent replay.
+**Bad prices.** A swap must declare a slippage and bring in some of the wanted token. txfence does not know what a fair price is and does not check that the router call contains the minimum you declared. A private relay (`mevProtection`) hides the transaction from the public waiting list, but promises no price.
 
-**Slippage enforcement** — swap actions without a declared `maxSlippage` are rejected. When slippage is declared, it is encoded into the transaction at signing time, not as an advisory check.
+**Losses that are not tokens or coins in the wallet.** Debt in a lending protocol, a position that can be liquidated, voting power or the ownership of a contract are not measured. Neither is what a contract does for tokens that report no standard events and are not in your policy.
 
-**Simulation before execution** — when `requireSimulation: true`, the pipeline will not proceed to signing unless simulation succeeds. Simulation coverage level and caveats are recorded in the receipt so consumers know exactly what the simulation did and did not cover.
+**Gas.** Fees are not part of the limits. A cheap action can cost a lot of gas when the network is busy.
 
-**Human approval threshold** — when spend exceeds `humanApprovalThreshold`, the pipeline dispatches a webhook and waits for an explicit approval. Cancel-on-timeout is the hard default: if the approval window expires without a response, the transaction is dropped. This default is not configurable.
+**The RPC endpoint.** txfence believes its answers. A dishonest endpoint can show a harmless simulation. Use one you trust.
 
-**Cap locking for multi-agent environments** — the `CapLockProvider` interface and its implementations use two-phase acquire/commit/release to prevent concurrent agents from collectively exceeding a shared cap. The in-memory implementation is safe within a single process. The Redis implementation uses atomic Lua scripts for safety across processes.
+**The approver.** Whoever has the review link can decide. A person who approves without reading is no protection.
 
-**MEV protection** — when `Policy.mevProtection` is set to `'flashbots'` or `'mev-blocker'`, transactions are routed through private RPC endpoints that bypass the public mempool, preventing sandwich attacks and other forms of MEV extraction. The setting is per-transaction, so swaps can use Flashbots while internal transfers use the default path. Only applies to EVM chains; Solana and Cosmos adapters ignore the field.
+**Several submissions at once.** Within one process, signing is done one at a time per wallet, and a payment can be sent while the one before still waits for its block. If the endpoint cannot do that, or another program keeps using the same wallet, the payment is refused with a message that says so. A payment sent through a private relay is not visible to other endpoints, so the next one is refused with `nonce_changed` until the first is mined.
 
-**Temporal rules** — `policy.temporalRules` evaluates behavioral patterns over sliding windows of pipeline events. Six predicate kinds detect spend velocity, simulation failure rate, contract call frequency, consecutive failures, success drought, and approval flood. A predicate can trigger automatic rejection, an approval requirement, or a review flag. Patterns that look benign in isolation but problematic over time are caught without the agent itself having to recognize the pattern.
+**The logs.** The audit log and the receipts are plain files. Somebody who can write to them can change them.
 
-**Intent-level DAG execution** — multi-step operations declared as a graph (`agent.executeIntent`) propagate failures through dependency edges. A failed step poisons only the steps that depend on it. Position analysis tracks gross outflow, net change, and intermediate exposure across the whole intent before any signing happens. Fork simulation via Tenderly lets the entire graph be tested against current chain state in a single forked snapshot before commitment.
+## Setting it up safely
 
-### Webhook security
+- Give the agent its own wallet and keep little in it.
+- Keep the key in the environment of the program that runs txfence, not where the agent can read files or run commands.
+- Start with low limits, a short list of recipients and a low approval threshold. Set `capLocks` as soon as you allow a contract.
+- Run the approval server on another machine or under another user.
+- Never retry a transaction with the status `unknown` before looking up its hash.
+- Test the policy with `txfence dry-run` on a local copy of the chain, then on a [test network](guide.md#trying-it-on-a-test-network).
 
-**HMAC-SHA256 payload signing** — webhook payloads dispatched by `createWebhookApprovalProvider` include an `X-TXFence-Signature` header containing an HMAC-SHA256 signature of the payload body. Receivers should verify this signature before trusting the payload. Without verification, an attacker who knows the webhook URL can send fake approval requests.
+## What was tested
 
-### Audit trail
+The release was tested on local anvil chains with its own test contracts. On public endpoints of all six networks, a small transfer was prepared and simulated, but not signed or sent: see [the list](guide.md#the-rpc-endpoint). No payment was made on a public network. Real routers, private relays, Tenderly traces and the tokens in the built-in list other than USDC were not tested.
 
-**Append-only audit log** — `@txfence/audit` records every pipeline decision regardless of outcome, including rejections that never reach the chain. The `policySnapshot` field captures the policy at decision time via deep clone, ensuring the record is immutable even if the caller mutates the policy object afterward.
+## Reporting a problem
 
-**Cryptographic provenance chain** — `@txfence/provenance` extends the audit story with tamper evidence. Every authorization decision is hash-linked to the previous one using SHA-256, so modifying any historical record invalidates every entry after it. `chain.verify()` walks the chain and reports `hash_mismatch`, `chain_broken`, or `invalid_hash` violations. Merkle proofs allow compact verification that a specific record exists without exposing the rest of the chain.
-
-### On-chain reconciliation
-
-**Unrecorded transaction detection** — `@txfence/monitor` scans blocks for transactions from known agent addresses and checks them against the receipt store. Transactions that appear on-chain but were not recorded by txfence trigger an alert. This is the primary detection mechanism for signing key compromise.
-
-**Chain reorganization detection** — the monitor performs reverse reconciliation, checking that recorded receipts still exist at the expected block number. Block number mismatches indicate a chain reorganization after the receipt was recorded.
-
-### Pre-deploy verification
-
-**Bounded model checking** — `@txfence/verify` formally checks three properties of any policy before it is deployed: `absolute_cap_reachability` (can N agents × M transactions reach the absolute cap?), `rolling_window_saturation` (can N agents collectively exceed a rolling window through adversarial scheduling?), and `policy_containment` (is every action allowed by `innerPolicy` also allowed by `outerPolicy`?). Each check returns either a "holds" status with the verified bound or a "violated" status with a concrete counterexample showing exactly how the property can be broken.
-
-**Adversarial stress testing** — the same package runs six attack vectors against the policy by default: `rapid_fire`, `coordinated_drain`, `rpc_failure`, `stale_simulation`, `cap_boundary`, and `approval_flood`. The output is a risk report with per-vector failure rates, severity counts, and an actionable recommendation. Both verification and stress testing have CLI commands (`txfence verify`, `txfence stress-test`) that exit non-zero on violations, making them CI-friendly gates for every policy change before it lands.
-
----
-
-## What txfence does not protect against
-
-### Signing key compromise
-
-If a private key used by a txfence agent is compromised, an attacker can sign and broadcast transactions that bypass the policy engine entirely. The policy engine operates before signing — it cannot inspect or reject transactions signed outside the txfence pipeline.
-
-**Mitigation:** Use hardware security modules (HSMs), key management services (KMS), or multisig schemes for production signing keys. The `@txfence/monitor` package detects transactions from known agent addresses that were not recorded by txfence — this is the detection mechanism, not prevention.
-
-### Simulation-execution divergence
-
-Chain state changes between simulation time and execution time. A simulation that passes is evidence that the transaction would have succeeded at a specific moment in the past, not a guarantee of success at execution time. Sandwich attacks, concurrent liquidity withdrawals, and other MEV strategies can cause divergence.
-
-**Mitigation:** The policy engine enforces output bounds (slippage caps, minimum output amounts) that limit the damage when divergence occurs. These bounds are encoded in the transaction at signing time and enforced by the chain itself. Tenderly simulation (`coverageLevel: 'deep'`) provides more accurate simulation but does not eliminate divergence risk.
-
-### Smart contract exploits
-
-txfence verifies that a contract address is on the allowlist and optionally verifies its bytecode hash and owner address. It does not verify that the contract's logic is correct or unexploitable. A contract that passes all metadata checks can still be exploited if it contains a vulnerability.
-
-**Mitigation:** Use contract allowlists with bytecode hash pinning. Set `expiresAt` on allowlist entries to force periodic review. Monitor contract ownership for unexpected transfers.
-
-### Post-confirmation failures
-
-txfence operates in the pre-signing and pre-broadcast window. Once a transaction is confirmed on-chain, it is outside txfence's scope. Failed transactions that consumed gas, partial state changes from out-of-gas reverts, and on-chain events triggered by the transaction are not tracked or mitigated by txfence.
-
-### Malicious policy configuration
-
-txfence enforces the policy it is given. If the policy itself is misconfigured — too-high spend caps, overly broad allowlists, missing simulation requirements — txfence will enforce those misconfigured rules faithfully. The SDK cannot detect policy configuration errors.
-
-**Mitigation:** Use `txfence diff` to compare policy changes before deploying them. Use `createTestActions` to generate a covering set of actions and verify the policy behaves as expected. Use `@txfence/verify` to formally check the three policy properties (absolute cap reachability, rolling window saturation, policy containment) and `stressTest` to run six adversarial attack vectors against the policy. Wire the corresponding CLI commands (`txfence verify`, `txfence stress-test`) into CI to gate every policy change before it ships. Review policy changes in code review like any other security-sensitive configuration.
-
-### MCP tool misuse
-
-The `txfence_submit` MCP tool defaults to `dryRun: true`. Setting `dryRun: false` triggers real execution. An AI assistant that misunderstands user intent could call `txfence_submit` with `dryRun: false` when the user expected a dry run. The two-step pattern (dry run then confirm) is the recommended usage but is not enforced by the SDK.
-
-**Mitigation:** Configure the MCP server's base policy conservatively. Use `humanApprovalThreshold` to require explicit approval for high-value transactions. Review MCP server logs and the audit log for unexpected submissions.
-
-### Redis cluster failover during Lua script execution
-
-The Redis cap lock implementation uses atomic Lua scripts for acquire, commit, and release. In a Redis cluster failover scenario where the primary fails mid-script-execution, the Lua script may be partially applied. This could result in a cap lock that is acquired but never released, or a committed amount that is not reflected in the absolute total.
-
-**Known limitation:** This scenario is documented as a known limitation. Teams requiring strict correctness under Redis cluster failover should implement a periodic reconciliation job that compares the Redis cap state against the audit log.
-
----
-
-## Webhook verification
-
-Teams receiving txfence approval webhooks should verify the `X-TXFence-Signature` header before processing the request:
-
-```typescript
-import { createHmac } from 'crypto'
-
-function verifyWebhookSignature(
-  body: string,
-  signature: string,
-  secret: string
-): boolean {
-  const expected = createHmac('sha256', secret).update(body).digest('hex')
-  return signature === expected
-}
-```
-
-Call this before trusting any fields in the webhook payload.
-
----
-
-## Audit log tamper evidence
-
-The file-based `@txfence/audit` backend is append-only but does not chain entries with hashes. A determined attacker with file system access can edit entries without detection. Teams with strict tamper-evidence requirements have two options:
-
-1. Use a write-once storage backend (S3 with object lock, WORM storage) for the audit log file. A tampered entry cannot be made to look intact under this configuration, even though detection still happens after the fact rather than at write time.
-
-2. Use `@txfence/provenance` instead of (or alongside) `@txfence/audit`. Provenance chains record every authorization decision as a SHA-256 hash-linked entry. Modifying any historical record invalidates every entry after it. `chain.verify()` walks the chain and reports `hash_mismatch`, `chain_broken`, or `invalid_hash` violations. Merkle proofs let a record's existence be verified without exposing the rest of the chain. The CLI exposes `txfence provenance verify` and `txfence provenance proof` for scheduled integrity checks and on-demand proof generation.
-
----
-
-## Reporting security issues
-
-Do not file a public GitHub issue for security vulnerabilities. The repository's security policy is documented in [SECURITY.md](../SECURITY.md) at the root and uses GitHub's private security advisory feature:
-
-https://github.com/AdityaChauhanX07/txfence/security/advisories/new
-
-Read [SECURITY.md](../SECURITY.md) for the in-scope categories, response timeline, and coordinated disclosure window.
+Please report security problems [privately](https://github.com/AdityaChauhanX07/txfence/security/advisories/new), not as a public issue.

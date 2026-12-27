@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { replayAuditLog } from './replay.js'
 import type { ReplayableAuditLog } from './types.js'
-import type { Policy } from '../types/policy.js'
+import type { PolicyRejectionReason } from '../types/receipt.js'
+import type { SimulationResult } from '../types/simulation.js'
+import { makeEffects, makePolicy, makeSimulation, makeTransfer as transfer, USDC, usdc } from '../testing/fixtures.js'
 import type { TransferAction, SwapAction } from '../types/action.js'
 
 type MockEntry = {
@@ -9,7 +11,8 @@ type MockEntry = {
   timestamp: number
   action: TransferAction | SwapAction
   passed: boolean
-  rejectionReason?: string
+  rejectionReason?: PolicyRejectionReason
+  simulation?: SimulationResult
   status?: string
 }
 
@@ -21,41 +24,21 @@ function makeMockAuditLog(entries: MockEntry[]): ReplayableAuditLog {
       action: e.action,
       evaluation: {
         passed: e.passed,
+        stage: 'declared' as const,
         checksRun: ['checkChain', 'checkSpend'],
         ...(e.rejectionReason !== undefined ? { rejectionReason: e.rejectionReason } : {}),
       },
+      ...(e.simulation !== undefined ? { simulation: e.simulation } : {}),
       outcome: { status: e.status ?? (e.passed ? 'execution_failed' : 'policy_rejected') },
     })),
   }
 }
 
-const basePolicy: Policy = {
-  chains: ['ethereum'],
-  maxSpendPerTx: { token: 'USDC', amount: 1000n, decimals: 6 },
-  allowedContracts: [],
-  requireSimulation: false,
-  gasBufferMultiplier: 1.2,
-  humanApprovalThreshold: { token: 'USDC', amount: 10000n, decimals: 6 },
-  humanApprovalTimeoutMs: 30000,
-  capLockMode: 'per-agent',
-}
+const basePolicy = makePolicy({ maxSpendPerTx: [usdc(1000n)] })
+const stricterPolicy = makePolicy({ maxSpendPerTx: [usdc(500n)] })
+const looserPolicy = makePolicy({ maxSpendPerTx: [usdc(5000n)] })
 
-const stricterPolicy: Policy = {
-  ...basePolicy,
-  maxSpendPerTx: { token: 'USDC', amount: 500n, decimals: 6 },
-}
-
-const looserPolicy: Policy = {
-  ...basePolicy,
-  maxSpendPerTx: { token: 'USDC', amount: 5000n, decimals: 6 },
-}
-
-const makeTransfer = (amount: bigint): TransferAction => ({
-  kind: 'transfer',
-  chain: 'ethereum',
-  token: { token: 'USDC', amount, decimals: 6 },
-  to: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-})
+const makeTransfer = (amount: bigint) => transfer(usdc(amount))
 
 describe('replayAuditLog — basic replay', () => {
   it('returns empty result for empty audit log', async () => {
@@ -119,6 +102,20 @@ describe('replayAuditLog — basic replay', () => {
     expect(result.entries[0]?.changed).toBe(true)
     expect(result.entries[0]?.direction).toBe('rejection_reason_changed')
     expect(result.summary.rejectionReasonChanged).toBe(1)
+  })
+})
+
+describe('replayAuditLog: the recorded simulation', () => {
+  it('is used, so that a hidden spend is found again', async () => {
+    const action = makeTransfer(100n)
+    const simulation = makeSimulation(action, {
+      effects: { ...makeEffects(action), balanceChanges: [{ token: USDC, change: -900n, reported: -900n }] },
+    })
+    const log = makeMockAuditLog([{ id: 'hidden', timestamp: 1, action, passed: true, simulation }])
+    const result = await replayAuditLog(log, basePolicy)
+    expect(result.entries[0]?.replayEvaluation.rejectionReason).toBe('undeclared_spend')
+    const declaredOnly = await replayAuditLog(log, basePolicy, { includeSimulation: false })
+    expect(declaredOnly.entries[0]?.changed).toBe(false)
   })
 })
 
