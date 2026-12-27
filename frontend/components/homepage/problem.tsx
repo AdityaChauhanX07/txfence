@@ -12,7 +12,7 @@ const LOG_LINES = [
   { time: "14:02:31.441", actor: "agent-a", text: "confirmed ✓",                    highlight: false },
   { time: "14:02:31.443", actor: "agent-b", text: "confirmed ✓",                    highlight: false },
   { time: "",             actor: "",         text: "",                               highlight: false },
-  { time: "$44,000 spent", actor: "",        text: "against a $25,000 cap",         highlight: true  },
+  { time: "$41,000 spent", actor: "",        text: "against a $25,000 cap",         highlight: true  },
 ] as const;
 
 // ─── Problem ──────────────────────────────────────────────────────────────────
