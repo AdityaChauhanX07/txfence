@@ -8,11 +8,12 @@ The versions v0.1.0 to v0.46.0 below were steps of the development. They were ne
 
 ## 0.2.1
 
-`@txfence/cli` and `@txfence/mcp` only. How transactions are checked has not changed.
+How transactions are checked has not changed. In `core`, `evm` and `audit` only the keywords are new.
 
 - The documentation and the printed hints use the full package names: `npx @txfence/cli` and `npx -y @txfence/mcp`. The short names only worked in the folder where the packages are installed. From any other folder npx looked for packages of other people. **If your assistant starts the server with `txfence-mcp`, change its settings** to `"args": ["-y", "@txfence/mcp", "--config", "/path/to/txfence.config.ts"]`.
 - Hints that name a command print all of it, ready to copy.
 - The documentation shows how to set the variables in PowerShell.
+- All five packages have keywords for the search on npm.
 
 ## 0.2.0
 

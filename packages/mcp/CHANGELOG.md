@@ -4,6 +4,7 @@
 
 - The documentation starts the server with `npx -y @txfence/mcp`, which works from every folder. If your settings say `txfence-mcp`, change them: from another folder npx looks for a package of somebody else
 - The message about a missing config names a command that works
+- Keywords for the search on npm
 
 ## 0.2.0
 

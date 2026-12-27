@@ -3,6 +3,17 @@
   "version": "0.2.1",
   "license": "MIT",
   "description": "The txfence command. Checks a policy, tries actions against it and sends them.",
+  "keywords": [
+    "ai-agents",
+    "crypto",
+    "wallet",
+    "ethereum",
+    "evm",
+    "transactions",
+    "policy",
+    "guardrails",
+    "security"
+  ],
   "type": "module",
   "files": [
     "dist",

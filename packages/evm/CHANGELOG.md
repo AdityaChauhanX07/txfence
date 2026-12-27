@@ -1,5 +1,9 @@
 # @txfence/evm
 
+## 0.2.1
+
+- Keywords for the search on npm. The code has not changed
+
 ## 0.2.0
 
 - `createEvmAdapter` replaces the separate functions to simulate, build, execute and broadcast

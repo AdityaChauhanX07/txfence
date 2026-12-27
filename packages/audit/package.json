@@ -1,8 +1,19 @@
 {
   "name": "@txfence/audit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "description": "A log of every decision a txfence agent makes.",
+  "keywords": [
+    "ai-agents",
+    "crypto",
+    "wallet",
+    "ethereum",
+    "evm",
+    "transactions",
+    "policy",
+    "guardrails",
+    "security"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

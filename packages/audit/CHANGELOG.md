@@ -1,5 +1,9 @@
 # @txfence/audit
 
+## 0.2.1
+
+- Keywords for the search on npm. The code has not changed
+
 ## 0.2.0
 
 - The package can be installed and loaded

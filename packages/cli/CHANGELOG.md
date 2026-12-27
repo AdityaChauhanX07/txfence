@@ -3,6 +3,7 @@
 ## 0.2.1
 
 - Printed commands use the full package name, `npx @txfence/cli`, and can be copied as they are
+- Keywords for the search on npm
 
 ## 0.2.0
 
