@@ -355,7 +355,7 @@ export function Hero() {
               color: "var(--color-text-tertiary)",
             }}
           >
-            0.2.0 · beta · MIT
+            0.2.1 · beta · MIT
           </p>
         </div>
       </div>
