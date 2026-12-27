@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { exitCodeOf, formatSimulationResult, formatPolicyEvaluation, formatExecutionResult } from './format.js'
+import { commandLine, exitCodeOf, formatSimulationResult, formatPolicyEvaluation, formatExecutionResult } from './format.js'
 import type { SimulationResult, ExecutionResult, PolicyEvaluation, SuccessReceipt } from '@txfence/core'
 
 const baseSimulation: SimulationResult = {
@@ -132,11 +132,20 @@ describe('formatExecutionResult', () => {
     })
     expect(unknown).toContain('UNKNOWN')
     expect(unknown).toContain('Do not submit it again')
+    expect(unknown).toContain('npx @txfence/cli receipt --chain ethereum --hash 0xabc')
     for (const output of [reverted, unknown]) {
       expect(output).toContain('0xabc')
       expect(output).not.toContain('SUCCESS')
     }
     expect([exitCodeOf('success'), exitCodeOf('reverted'), exitCodeOf('policy_rejected'), exitCodeOf('unknown')]).toEqual([0, 1, 1, 3])
+  })
+
+  it('prints commands that a shell reads as they were meant', () => {
+    expect(commandLine('dry-run', '--to', '0x12', '--args', '["1"]', '--method', "it's()"))
+      .toBe(`npx @txfence/cli dry-run --to 0x12 --args '["1"]' --method 'it'\\''s()'`)
+    const result = { status: 'unknown', action: swapAction, txHash: '0xabc', heldCapLocks: [], reason: { code: 'not_confirmed', message: 'no answer' } } satisfies ExecutionResult
+    expect(formatExecutionResult(result, './my config.ts'))
+      .toContain(`npx @txfence/cli receipt --chain ethereum --hash 0xabc --config './my config.ts'`)
   })
 
   it('formats a simulation_stale result correctly', () => {

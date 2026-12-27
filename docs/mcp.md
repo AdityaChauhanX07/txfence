@@ -1,12 +1,12 @@
 # MCP server
 
-`txfence-mcp` lets an assistant that speaks the Model Context Protocol propose transactions. Every one of them goes through the policy in your `txfence.config.ts`.
+`@txfence/mcp` lets an assistant that speaks the Model Context Protocol propose transactions. Every one of them goes through the policy in your `txfence.config.ts`.
 
 ## Setup
 
 ```bash
 npm install @txfence/mcp @txfence/core @txfence/evm @txfence/cli
-npx txfence init
+npx @txfence/cli init
 ```
 
 Add the server to your assistant. The format differs a little between programs:
@@ -16,7 +16,7 @@ Add the server to your assistant. The format differs a little between programs:
   "mcpServers": {
     "txfence": {
       "command": "npx",
-      "args": ["txfence-mcp", "--config", "/path/to/txfence.config.ts"],
+      "args": ["-y", "@txfence/mcp", "--config", "/path/to/txfence.config.ts"],
       "env": {
         "ETHEREUM_RPC_URL": "http://127.0.0.1:8545"
       }

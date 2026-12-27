@@ -102,7 +102,7 @@ Without an `approvalProvider`, everything above the threshold is refused.
 - `adapters` holds `createEvmAdapter()`.
 - Every endpoint has to be in `rpcUrls`. There is no built-in public one.
 
-`txfence init` writes a complete example.
+`npx @txfence/cli init` writes a complete example.
 
 ### Command line
 
@@ -120,7 +120,7 @@ Without an `approvalProvider`, everything above the threshold is refused.
 
 ### Stored data
 
-Start new files for receipts and audit entries. Old ones have the old policy format and no measured effect, so `txfence replay` cannot judge them.
+Start new files for receipts and audit entries. Old ones have the old policy format and no measured effect, so `npx @txfence/cli replay` cannot judge them.
 
 ---
 

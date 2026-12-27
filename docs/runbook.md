@@ -91,7 +91,7 @@ Before you widen a policy, ask why the agent wanted this. A refusal is often the
 
 `status: 'unknown'`. **Do not submit it again yet.** The transaction may have worked.
 
-1. Look it up: `txfence receipt --chain ethereum --hash 0x…`, or in a block explorer.
+1. Look it up: `npx @txfence/cli receipt --chain ethereum --hash 0x…`, or in a block explorer.
 2. If it was mined, the money has moved. Record it by hand.
 3. If it cannot be found, wait. It may still be mined. It can only be ruled out once another transaction with the same nonce has been mined.
 4. The amount stays reserved in the caps, listed in `result.heldCapLocks`. When you are sure that nothing moved, release it with `capLockProvider.release(capId, lockId, amount)`.

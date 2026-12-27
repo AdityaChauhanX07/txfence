@@ -73,7 +73,7 @@ const configSchema = z.object({
 
 export async function loadConfig(configPath: string): Promise<TxfenceConfig> {
   if (!existsSync(configPath)) {
-    throw new Error(`there is no config at ${configPath}. Create one with "txfence init", or name it with --config`)
+    throw new Error(`there is no config at ${configPath}. Create one with "npx @txfence/cli init" in that folder, or name it with --config`)
   }
 
   let raw: unknown

@@ -4,7 +4,7 @@ import type { TxfenceConfig } from '@txfence/mcp'
 import { Command } from 'commander'
 import { addActionOptions, buildActionFromOptions } from '../action-options.js'
 import type { ActionOptions } from '../action-options.js'
-import { describeAction, exitCodeOf, formatDryRun, formatExecutionResult, formatPolicyEvaluation, formatSimulationResult } from '../format.js'
+import { commandLine, describeAction, exitCodeOf, formatDryRun, formatExecutionResult, formatPolicyEvaluation, formatSimulationResult } from '../format.js'
 import { command, DEFAULT_CONFIG, readConfig } from '../run.js'
 
 type Options = ActionOptions & { config: string }
@@ -27,7 +27,7 @@ export const makeCheckPolicyCommand = (): Command =>
       const action = buildActionFromOptions(opts, policy)
       const evaluation = evaluateDeclared({ action, policy })
       console.log(`\nAction: ${describeAction(action)}\n${formatPolicyEvaluation(evaluation)}`)
-      console.log('\nOnly what the action says was checked. "txfence dry-run" also measures what it really does.')
+      console.log(`\nOnly what the action says was checked. This also measures what it really does:\n${commandLine('dry-run', ...process.argv.slice(3))}`)
       return evaluation.passed ? 0 : 1
     }))
 
@@ -61,6 +61,6 @@ export const makeSubmitCommand = (): Command =>
 
       const action = buildActionFromOptions(opts, config.policy)
       const result = await createConfiguredAgent(config, { oneShot: true }).submit(action)
-      console.log(formatExecutionResult(result))
+      console.log(formatExecutionResult(result, opts.config))
       return exitCodeOf(result.status)
     }))

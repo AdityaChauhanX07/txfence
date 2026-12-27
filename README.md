@@ -95,6 +95,12 @@ Run it with the first test account of anvil. This key is public, so never send r
 AGENT_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 node quickstart.mjs
 ```
 
+In PowerShell on Windows:
+
+```powershell
+$env:AGENT_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; node quickstart.mjs
+```
+
 The first transfer goes through. The others are refused, and each message says why:
 
 ```text
@@ -117,29 +123,40 @@ npm install @txfence/cli @txfence/core @txfence/evm @txfence/mcp
 ```
 
 ```bash
-npx txfence init
-npx txfence check-policy
-npx txfence check-policy --kind transfer --chain ethereum --token USDC --amount 25 --to 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+npx @txfence/cli init
+npx @txfence/cli check-policy
+npx @txfence/cli check-policy --kind transfer --chain ethereum --token USDC --amount 25 --to 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
 ```
 
 `init` writes a `txfence.config.ts` that allows nobody to receive money yet, so the last command tells you what to add. [All commands](docs/cli.md)
 
+All packages of this project start with `@txfence/`. The npm package called just `txfence` is a different project.
+
 ## MCP server
 
-`txfence-mcp` gives an assistant ten tools that all go through the policy in your `txfence.config.ts`. The assistant cannot change the policy, choose another endpoint or approve its own requests.
+`@txfence/mcp` gives an assistant ten tools that all go through the policy in your `txfence.config.ts`. The assistant cannot change the policy, choose another endpoint or approve its own requests.
+
+It needs a config first. Install the packages and create one:
+
+```bash
+npm install @txfence/mcp @txfence/core @txfence/evm @txfence/cli
+npx @txfence/cli init
+```
+
+Then add the server to your assistant, with the full path of that config:
 
 ```json
 {
   "mcpServers": {
     "txfence": {
       "command": "npx",
-      "args": ["txfence-mcp", "--config", "/path/to/txfence.config.ts"]
+      "args": ["-y", "@txfence/mcp", "--config", "/path/to/txfence.config.ts"]
     }
   }
 }
 ```
 
-[Setup and tools](docs/mcp.md)
+The server reads `AGENT_PRIVATE_KEY` and `ETHEREUM_RPC_URL` from its environment. Without a key it only checks: it cannot simulate or send. [Setup and tools](docs/mcp.md)
 
 ## What it cannot protect against
 

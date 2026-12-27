@@ -79,11 +79,11 @@ export const makeInitCommand = (): Command =>
         'Created txfence.config.ts',
         '',
         'Next steps:',
-        '  1. Check it: txfence check-policy',
+        '  1. Check it: npx @txfence/cli check-policy',
         '  2. Add who may receive money to policy.allowedRecipients',
-        '  3. Check an action:',
-        '     txfence check-policy --kind transfer --chain ethereum --token USDC --amount 25 --to <address>',
-        '  4. Set AGENT_PRIVATE_KEY and ETHEREUM_RPC_URL in your shell, then use "txfence dry-run" with the same options',
+        '  3. Check an action, with your own address after --to:',
+        '     npx @txfence/cli check-policy --kind transfer --chain ethereum --token USDC --amount 25 --to 0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+        '  4. Set AGENT_PRIVATE_KEY and ETHEREUM_RPC_URL in your shell, then run the last command with dry-run instead of check-policy',
       ].join('\n'))
       return 0
     }))

@@ -67,7 +67,11 @@ export function formatDryRun(result: DryRunResult): string {
   ].join('\n')
 }
 
-export function formatExecutionResult(result: ExecutionResult): string {
+// A command to copy. It names the package, so npx finds it from every folder.
+export const commandLine = (...args: string[]): string =>
+  ['npx @txfence/cli', ...args.map(arg => /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`)].join(' ')
+
+export function formatExecutionResult(result: ExecutionResult, config?: string): string {
   switch (result.status) {
     case 'success': {
       const { txHash, confirmedAtBlock, gasUsed, policyEvaluation } = result.receipt
@@ -111,7 +115,7 @@ export function formatExecutionResult(result: ExecutionResult): string {
         'Status: UNKNOWN. The transaction was sent and may have worked. Do not submit it again',
         `Hash:   ${result.txHash}`,
         `Reason: ${result.reason.message}`,
-        `Look it up with: txfence receipt --chain ${result.action.chain} --hash ${result.txHash}`,
+        `Look it up with: ${commandLine('receipt', '--chain', result.action.chain, '--hash', result.txHash, ...(config !== undefined ? ['--config', config] : []))}`,
       ].join('\n')
   }
 }

@@ -286,7 +286,7 @@ The measured amount is reserved before anyone is asked and before anything is se
 
 **Caps in memory only cover one running process.** Agents that share a provider share the caps. When the program stops they start again at zero, and a second program does not see them. With `capLockMode: 'shared'` the agent refuses to start unless the provider says that it works across processes. This release has no such provider: you would have to write one with the `CapLockProvider` type.
 
-For the same reason `txfence submit --execute` refuses policies with caps. Each command is a new process.
+For the same reason `npx @txfence/cli submit --execute` refuses policies with caps. Each command is a new process.
 
 ## Rules about recent behaviour
 
@@ -456,11 +456,21 @@ const agent = createAgent({
 2. Get test USDC from the [Circle faucet](https://faucet.circle.com), and test ETH for gas from a faucet for [Sepolia](https://ethereum.org/developers/docs/networks/#sepolia) or [Base Sepolia](https://docs.base.org/get-started/get-funds).
 3. Put your own second address into `allowedRecipients` and send a small amount.
 
-On the command line, run `npx txfence init` and replace every `ethereum` in the config with `sepolia`. Then set `ETHEREUM_RPC_URL` to a Sepolia endpoint and use `--chain sepolia`.
+On the command line, run `npx @txfence/cli init` and replace every `ethereum` in the config with `sepolia`. Then set `ETHEREUM_RPC_URL` to a Sepolia endpoint and use `--chain sepolia`:
+
+```bash
+export ETHEREUM_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+```
+
+In PowerShell on Windows:
+
+```powershell
+$env:ETHEREUM_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com"
+```
 
 ## The RPC endpoint
 
-The endpoint has to support `eth_simulateV1` with transfer tracing. Without support every action is refused with `effect_not_measurable`. Try `txfence dry-run` against your endpoint first.
+The endpoint has to support `eth_simulateV1` with transfer tracing. Without support every action is refused with `effect_not_measurable`. Try `npx @txfence/cli dry-run` against your endpoint first.
 
 On 26 December 2026 small transfers of USDC and of the native coin were prepared and simulated on free public endpoints, from GitHub's machines. Both were measured exactly. Nothing was signed or sent.
 

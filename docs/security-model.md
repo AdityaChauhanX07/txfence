@@ -52,7 +52,7 @@ A pinned `bytecodeHash` on a proxy covers only the proxy, not the code behind it
 - Start with low limits, a short list of recipients and a low approval threshold. Set `capLocks` as soon as you allow a contract.
 - Run the approval server on another machine or under another user.
 - Never retry a transaction with the status `unknown` before looking up its hash.
-- Test the policy with `txfence dry-run` on a local copy of the chain, then on a [test network](guide.md#trying-it-on-a-test-network).
+- Test the policy with `npx @txfence/cli dry-run` on a local copy of the chain, then on a [test network](guide.md#trying-it-on-a-test-network).
 
 ## What was tested
 

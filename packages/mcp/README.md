@@ -6,8 +6,8 @@ An MCP server that lets an assistant propose transactions within the policy you 
 
 ```bash
 npm install @txfence/mcp @txfence/core @txfence/evm @txfence/cli
-npx txfence init
-npx txfence-mcp --version
+npx @txfence/cli init
+npx @txfence/mcp --version
 ```
 
 ```json
@@ -15,7 +15,7 @@ npx txfence-mcp --version
   "mcpServers": {
     "txfence": {
       "command": "npx",
-      "args": ["txfence-mcp", "--config", "/path/to/txfence.config.ts"]
+      "args": ["-y", "@txfence/mcp", "--config", "/path/to/txfence.config.ts"]
     }
   }
 }
@@ -24,5 +24,7 @@ npx txfence-mcp --version
 There are ten tools to check, simulate, submit and look up transactions and to compare policies. `txfence_submit` and `txfence_execute_intent` send nothing unless they are called with `dryRun: false`.
 
 The assistant cannot change the policy, choose another wallet or endpoint, or approve its own requests. This holds only if it cannot reach your config, your private key or the approval secret with other tools.
+
+All packages of this project start with `@txfence/`. The npm package called just `txfence` is a different project.
 
 [Tools and config](https://github.com/AdityaChauhanX07/txfence/blob/main/docs/mcp.md) · [Quick start](https://github.com/AdityaChauhanX07/txfence#quick-start) · [Guide](https://github.com/AdityaChauhanX07/txfence/blob/main/docs/guide.md) · [What it cannot protect against](https://github.com/AdityaChauhanX07/txfence/blob/main/docs/security-model.md#what-it-cannot-protect-against)

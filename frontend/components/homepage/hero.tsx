@@ -5,7 +5,7 @@ import { Clipboard, Check } from "lucide-react";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const COMMAND = "$ npx txfence submit --execute --kind transfer --amount 25 --token USDC …";
+const COMMAND = "$ npx @txfence/cli submit --execute --amount 25 --token USDC …";
 
 const OUTPUT_LINES = [
   { prefix: "policy  ", label: "chain, token and recipient allowed", status: "pass" },

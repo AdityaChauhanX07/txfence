@@ -96,4 +96,4 @@ txfence reports `unknown` with the hash and never "failed" when money may have m
 
 A limit has a zero too many, or a list is too long.
 
-`createAgent` refuses policies with mistakes it can recognise. `txfence diff` and `txfence replay` show what a change would do. Whether the numbers are what you want, only you know.
+`createAgent` refuses policies with mistakes it can recognise. `npx @txfence/cli diff` and `npx @txfence/cli replay` show what a change would do. Whether the numbers are what you want, only you know.
